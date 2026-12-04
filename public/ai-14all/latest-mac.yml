@@ -1,17 +1,17 @@
-version: 1.10.0
-releaseDate: '2026-12-02T19:05:08.498Z'
-path: https://github.com/ai-creed/ai-14all/releases/download/v1.10.0/ai-14all-1.10.0-universal.dmg
-sha512: j//J1X+zECpaul+jZcg61J6fSkox653kKH2RVrU6SZ2KPzfDUoCIkYhQvaAPLcSz6DFioIBxpBXskgocjVEfLA==
+version: 1.11.0
+releaseDate: '2026-12-04T06:33:19.408Z'
+path: https://github.com/ai-creed/ai-14all/releases/download/v1.11.0/ai-14all-1.11.0-universal.dmg
+sha512: gbkRBwgNpZNeBgpyfDLKG79kYMOpjqvq7eRR17/FDvz+axSzddkzPVyq8YQfzeqIavIcXBkJ/plViEvTUETI1g==
 files:
-  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.10.0/ai-14all-1.10.0-arm64-mac.zip
-    sha512: ypkq1HknILxaGEJZZRrblpYNyTOWKd6kM1S0IfRTw/hr8lzep/2xeCP1WKcDWRnXUYPUlgp1chWRTYlwqmZl/A==
-    size: 155260754
-  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.10.0/ai-14all-1.10.0-universal-mac.zip
-    sha512: bgIi8Tx/hUc8e+N1q4r/zLQZ4OlfxUruyP6Y1I53pUKGdE3eJqksIJyYG1pZtsTSjsArzVluAtmWrLcTddZ6kg==
-    size: 255347890
-  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.10.0/ai-14all-1.10.0-arm64.dmg
-    sha512: HvY2Dto5J4/e59LDE8n36jb8owouPwj+p0qy39HG/+5bQZjZj/jojcPt6dmTeuf892WrHhCQGSqIlkHZU1gIhA==
-    size: 156229884
-  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.10.0/ai-14all-1.10.0-universal.dmg
-    sha512: j//J1X+zECpaul+jZcg61J6fSkox653kKH2RVrU6SZ2KPzfDUoCIkYhQvaAPLcSz6DFioIBxpBXskgocjVEfLA==
-    size: 256381020
+  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.11.0/ai-14all-1.11.0-arm64-mac.zip
+    sha512: HcZumPUS59hFwaQqRMBEIfPvg2L5ltTBjJC/NfjQ/OtLe7sdyI0ttNtXAdwpVW7rORRDr3Qil/kY7uasJsssyQ==
+    size: 155265430
+  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.11.0/ai-14all-1.11.0-universal-mac.zip
+    sha512: S7aFJfVeifmm3GwghKxhz1CPbN1J4dqFo0xX133ROEA+OqDD1Cxpchu4QR7Q12Ai7pqOFsaz3leUaO0SF76+Lw==
+    size: 255353735
+  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.11.0/ai-14all-1.11.0-arm64.dmg
+    sha512: FW6ENHq56e9C8179emGymycuxKhEYM/YhaLKezp3R9FnWlQANBZF69gmYSlro2jZ7a9rz2dGCYnv6rsoaV3bnw==
+    size: 156199795
+  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.11.0/ai-14all-1.11.0-universal.dmg
+    sha512: gbkRBwgNpZNeBgpyfDLKG79kYMOpjqvq7eRR17/FDvz+axSzddkzPVyq8YQfzeqIavIcXBkJ/plViEvTUETI1g==
+    size: 256379936
