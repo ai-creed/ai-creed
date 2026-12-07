@@ -7,11 +7,11 @@ export interface DownloadAsset {
 }
 
 const VERSION = "1.9.1";
-const BASE = `https://github.com/ai-creed/ai-14all/releases/download/v${VERSION}`;
+const BASE = `https://github.com/ai-creed/phingoo/releases/download/v${VERSION}`;
 
 export const AI14ALL_DOWNLOADS = {
 	version: VERSION,
-	releasePageUrl: "https://github.com/ai-creed/ai-14all/releases/latest",
+	releasePageUrl: "https://github.com/ai-creed/phingoo/releases/latest",
 	assets: {
 		macUniversal: {
 			label: "macOS (universal — intel + apple silicon)",

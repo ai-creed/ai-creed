@@ -34,7 +34,7 @@ const server = createServer((req, res) => {
 await new Promise((resolve) => server.listen(0, resolve));
 const port = server.address().port;
 
-const ROUTES = ["/", "/projects/ai-14all/", "/projects/ai-xavier/", "/projects/ai-samantha/"];
+const ROUTES = ["/", "/projects/phingoo/", "/projects/ai-xavier/", "/projects/ai-samantha/"];
 const VIEWPORTS = [
 	{ width: 1440, height: 900 },
 	{ width: 390, height: 844 },
@@ -115,7 +115,7 @@ for (const viewport of VIEWPORTS) {
 				};
 				const links = [
 					...document.querySelectorAll(
-						'a[data-dl-origin="ai14all-downloads"], a[href="/projects/ai-14all#download"]',
+						'a[data-dl-origin="ai14all-downloads"], a[href="/projects/phingoo#download"]',
 					),
 				].filter(isVisible);
 				// coral exclusivity (spec §11.2): no VISIBLE accent-filled anchor may
@@ -125,7 +125,7 @@ for (const viewport of VIEWPORTS) {
 						getComputedStyle(el).backgroundColor === "rgb(255, 129, 99)" &&
 						isVisible(el) &&
 						el.getAttribute("data-dl-origin") !== "ai14all-downloads" &&
-						el.getAttribute("href") !== "/projects/ai-14all#download",
+						el.getAttribute("href") !== "/projects/phingoo#download",
 				).length;
 				return {
 					total: links.length,

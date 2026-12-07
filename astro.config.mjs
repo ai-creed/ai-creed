@@ -6,4 +6,6 @@ export default defineConfig({
 	site: "https://ai-creed.dev",
 	integrations: [mdx(), sitemap()],
 	build: { format: "directory" },
+	// ai-14all was renamed to Phingoo; keep old links and bookmarks working.
+	redirects: { "/projects/ai-14all": "/projects/phingoo" },
 });

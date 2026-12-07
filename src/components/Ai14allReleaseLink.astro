@@ -12,7 +12,7 @@ const { kind, variant, label } = Astro.props;
 const href =
 	kind === "releasePage" ? AI14ALL_DOWNLOADS.releasePageUrl : AI14ALL_DOWNLOADS.assets[kind].url;
 const fallback =
-	kind === "releasePage" ? "all ai-14all releases" : `↓ ${AI14ALL_DOWNLOADS.assets[kind].label}`;
+	kind === "releasePage" ? "all Phingoo releases" : `↓ ${AI14ALL_DOWNLOADS.assets[kind].label}`;
 ---
 
 <a class:list={["dl", variant]} href={href} data-dl-origin="ai14all-downloads"

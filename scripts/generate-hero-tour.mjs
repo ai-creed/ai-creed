@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const FPS = 30;
-const IW = 2628; // source width (public/ai-14all/hero-demo.mp4)
+const IW = 2628; // source width (public/phingoo/hero-demo.mp4)
 
 // camera keyframes: [time, w, h, x, y] — every rect keeps the 1600x844 output
 // aspect, so there is never letterboxing.
@@ -56,11 +56,11 @@ writeFileSync(filterFile, filter + "\n");
 execFileSync(
 	"ffmpeg",
 	[
-		...["-stream_loop", "2", "-i", "public/ai-14all/hero-demo.mp4"],
+		...["-stream_loop", "2", "-i", "public/phingoo/hero-demo.mp4"],
 		...["-t", "21", "-filter_complex_script", filterFile],
 		...["-c:v", "libx264", "-crf", "28", "-preset", "medium"],
-		...["-movflags", "+faststart", "-an", "-y", "public/ai-14all/hero-tour.mp4"],
+		...["-movflags", "+faststart", "-an", "-y", "public/phingoo/hero-tour.mp4"],
 	],
 	{ stdio: "inherit" },
 );
-console.log("wrote public/ai-14all/hero-tour.mp4");
+console.log("wrote public/phingoo/hero-tour.mp4");

@@ -10,20 +10,20 @@ export interface RecentlyShippedEntry {
 export const RECENTLY_SHIPPED: readonly RecentlyShippedEntry[] = [
 	{
 		date: "2026-07-27",
-		project: "ai-14all",
+		project: "Phingoo",
 		summary: "v1.8.2 — signed + notarized universal macos build; windows x64 installer",
-		href: "https://github.com/ai-creed/ai-14all/releases/tag/v1.8.2",
+		href: "https://github.com/ai-creed/phingoo/releases/tag/v1.8.2",
 	},
 	{
 		date: "2026-07-26",
-		project: "ai-14all",
+		project: "Phingoo",
 		summary: "v1.8.0 — type into a watched terminal from your phone; reach it from anywhere",
-		href: "https://github.com/ai-creed/ai-14all/releases/tag/v1.8.0",
+		href: "https://github.com/ai-creed/phingoo/releases/tag/v1.8.0",
 	},
 	{
 		date: "2026-07-08",
 		project: "ai-samantha",
-		summary: "supervises live ai-14all sessions and answers status out loud (early access)",
+		summary: "supervises live Phingoo sessions and answers status out loud (early access)",
 		href: "/projects/ai-samantha",
 	},
 ];

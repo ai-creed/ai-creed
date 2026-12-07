@@ -39,7 +39,7 @@ const port = server.address().port;
 const COPY = [
 	{
 		sel: "#system .eyebrow",
-		text: "ai-14all · desktop mission control for coding agents",
+		text: "Phingoo · desktop mission control for coding agents",
 		visible: "both",
 	},
 	{ sel: "#system h1", text: "ship with a fleet, not a single agent.", visible: "both" },
@@ -50,12 +50,12 @@ const COPY = [
 	},
 	{
 		sel: '#system a[data-dl-origin="ai14all-downloads"]',
-		text: "download ai-14all",
+		text: "download Phingoo",
 		visible: "desktop",
 	},
 	{
-		sel: '#system a[href="/projects/ai-14all#download"]',
-		text: "get ai-14all",
+		sel: '#system a[href="/projects/phingoo#download"]',
+		text: "get Phingoo",
 		visible: "mobile",
 	},
 	{ sel: '#system a[href="#how"]', text: "see how it works", visible: "both" },
@@ -118,7 +118,7 @@ const COPY = [
 	{ sel: "#ecosystem .label", text: "the loop extends", visible: "both" },
 	{
 		sel: "#ecosystem h2",
-		text: "14all is the desk. the loop follows you off it.",
+		text: "Phingoo is the desk. the loop follows you off it.",
 		visible: "both",
 	},
 	{ sel: "#ecosystem .room.xavier h3", text: "ai-xavier", visible: "both" },
@@ -150,7 +150,7 @@ const NAV = [
 ];
 const NAV_SCOPES = ["header.lh .nav-desktop", "header.lh .nav-mobile nav"];
 const VIDEO_ARIA =
-	"guided tour of the real ai-14all app: worktree sidebar, parallel agent terminals, inline review";
+	"guided tour of the real Phingoo app: worktree sidebar, parallel agent terminals, inline review";
 const REGIONS = ["header.lh", "#system", "section.closing"];
 const VIEWPORTS = [
 	{ width: 1440, height: 900, key: "desktop" },
@@ -207,13 +207,13 @@ for (const viewport of VIEWPORTS) {
 						? root.querySelectorAll('a[data-dl-origin="ai14all-downloads"]').length
 						: 0,
 					mobile: root
-						? root.querySelectorAll('a[href="/projects/ai-14all#download"]').length
+						? root.querySelectorAll('a[href="/projects/phingoo#download"]').length
 						: 0,
 				};
 			});
 			const totals = {
 				desktop: document.querySelectorAll('a[data-dl-origin="ai14all-downloads"]').length,
-				mobile: document.querySelectorAll('a[href="/projects/ai-14all#download"]').length,
+				mobile: document.querySelectorAll('a[href="/projects/phingoo#download"]').length,
 			};
 			// spec §11.2 "nothing else coral-download on the page": every anchor
 			// painted with the accent fill must be one of the two approved forms —
@@ -225,7 +225,7 @@ for (const viewport of VIEWPORTS) {
 				.filter(
 					(el) =>
 						el.getAttribute("data-dl-origin") !== "ai14all-downloads" &&
-						el.getAttribute("href") !== "/projects/ai-14all#download",
+						el.getAttribute("href") !== "/projects/phingoo#download",
 				)
 				.map((el) => el.getAttribute("href") ?? "(no href)");
 			const coralTotal = coralLinks.length;

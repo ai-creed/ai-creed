@@ -1,6 +1,6 @@
 import { getCollection, type CollectionEntry } from "astro:content";
 
-export const FLAGSHIP_IDS = ["ai-14all", "ai-xavier", "ai-samantha"] as const;
+export const FLAGSHIP_IDS = ["phingoo", "ai-xavier", "ai-samantha"] as const;
 export type FlagshipId = (typeof FLAGSHIP_IDS)[number];
 
 export const AVAILABILITY_VALUES = ["shipping", "coming soon", "early access"] as const;
@@ -12,7 +12,7 @@ export type Flagship = Project & {
 };
 
 const EXPECTED_RANK: Record<FlagshipId, number> = {
-	"ai-14all": 1,
+	phingoo: 1,
 	"ai-xavier": 2,
 	"ai-samantha": 3,
 };
@@ -48,15 +48,15 @@ export async function getFlagships(): Promise<Flagship[]> {
 			}
 		}
 
-		if (id === "ai-14all") {
+		if (id === "phingoo") {
 			if (hp.desktopCta.href) {
 				fail(
-					"ai-14all desktopCta.href must be absent — downloads resolve from src/data/ai14all-downloads.ts",
+					"Phingoo desktopCta.href must be absent — downloads resolve from src/data/ai14all-downloads.ts",
 				);
 			}
-			if (hp.mobileCta.href !== "/projects/ai-14all#download") {
+			if (hp.mobileCta.href !== "/projects/phingoo#download") {
 				fail(
-					`ai-14all mobileCta.href must be exactly /projects/ai-14all#download, got ${hp.mobileCta.href}`,
+					`Phingoo mobileCta.href must be exactly /projects/phingoo#download, got ${hp.mobileCta.href}`,
 				);
 			}
 		} else {

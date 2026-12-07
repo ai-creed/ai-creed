@@ -1,12 +1,12 @@
 ---
-name: "ai-14all"
+name: "Phingoo"
 tagline: "mission-control desktop app for running ai coding agents in parallel across git worktrees"
 status: "stable"
 order: 1
-repo: "https://github.com/ai-creed/ai-14all"
+repo: "https://github.com/ai-creed/phingoo"
 install: |
-    git clone git@github.com:ai-creed/ai-14all.git
-    cd ai-14all
+    git clone git@github.com:ai-creed/phingoo.git
+    cd phingoo
     pnpm install
     pnpm dev
 features:
@@ -16,8 +16,8 @@ features:
     - "browse and verify without leaving — file view, diff review, and jump-to-symbol built in"
     - "compose the ecosystem — ai-cortex remembers your codebase, ai-whisper runs autonomous workflows"
     - "track what agents cost — estimated per-session token and spend telemetry"
-video: "/ai-14all/hero-demo.mp4"
-videoPoster: "/ai-14all/hero-demo-poster.jpg"
+video: "/phingoo/hero-demo.mp4"
+videoPoster: "/phingoo/hero-demo-poster.jpg"
 homepage:
     featured: true
     rank: 1
@@ -27,32 +27,34 @@ homepage:
     headline: "ship with a fleet, not a single agent."
     summary: "run claude, codex, and more in parallel — each agent in its own git worktree, with its own branch and terminal. see who needs you at a glance, review diffs inline, stay in one window."
     desktopCta:
-        label: "download ai-14all"
+        label: "download Phingoo"
     mobileCta:
-        label: "get ai-14all"
-        href: "/projects/ai-14all#download"
+        label: "get Phingoo"
+        href: "/projects/phingoo#download"
 ---
 
 import Features from "~/components/Features.astro";
 
 ## what it does
 
-ai-14all is a mission-control desktop app for running AI coding agents in parallel across Git worktrees. Every session is pinned to its own worktree, branch, and terminal — fan a task out to Claude, Codex, and more at once, each isolated in its own checkout, see which agent needs you at a glance, and review their diffs inline without leaving for a full IDE.
+Phingoo is a mission-control desktop app for running AI coding agents in parallel across Git worktrees. Every session is pinned to its own worktree, branch, and terminal — fan a task out to Claude, Codex, and more at once, each isolated in its own checkout, see which agent needs you at a glance, and review their diffs inline without leaving for a full IDE.
+
+Phingoo was called ai-14all. Install Phingoo once by hand; your workspaces, sessions and settings move over on first launch.
 
 ## why
 
-Agent-assisted work spreads across parallel worktrees. Juggling multiple shells, editors, and review tabs breaks flow. 14all collapses that into one window — one shell stack per worktree, one click to review, no ceremony.
+Agent-assisted work spreads across parallel worktrees. Juggling multiple shells, editors, and review tabs breaks flow. Phingoo collapses that into one window — one shell stack per worktree, one click to review, no ceremony.
 
 <Features list={frontmatter.features} />
 
 ## instant code review
 
-Reviewing agent output usually means context-switching to GitHub, leaving line comments, waiting for the agent to read them back. 14all collapses that loop into the editor itself.
+Reviewing agent output usually means context-switching to GitHub, leaving line comments, waiting for the agent to read them back. Phingoo collapses that loop into the editor itself.
 
 <div style="margin: var(--s-4) 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;">
 	<video
-		src="/ai-14all/inline-review-demo.mp4"
-		poster="/ai-14all/inline-review-demo-poster.jpg"
+		src="/phingoo/inline-review-demo.mp4"
+		poster="/phingoo/inline-review-demo-poster.jpg"
 		preload="none"
 		controls
 		playsinline
@@ -64,8 +66,8 @@ Highlight any line in the diff view, drop a comment inline, and the agent picks 
 
 ## more
 
-- [changelog](https://github.com/ai-creed/ai-14all/blob/master/CHANGELOG.md)
-- [known issues](https://github.com/ai-creed/ai-14all/blob/master/KNOWN-ISSUES.md)
+- [changelog](https://github.com/ai-creed/phingoo/blob/master/CHANGELOG.md)
+- [known issues](https://github.com/ai-creed/phingoo/blob/master/KNOWN-ISSUES.md)
 
 ## requirements
 

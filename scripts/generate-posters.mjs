@@ -10,14 +10,14 @@ import { chromium } from "playwright";
 
 const POSTERS = [
 	{
-		out: "public/ai-14all/hero-demo-poster.jpg",
-		eyebrow: "ai-14all",
+		out: "public/phingoo/hero-demo-poster.jpg",
+		eyebrow: "Phingoo",
 		title: "mission control for parallel agents",
 		tint: "147, 164, 189",
 	},
 	{
-		out: "public/ai-14all/inline-review-demo-poster.jpg",
-		eyebrow: "ai-14all",
+		out: "public/phingoo/inline-review-demo-poster.jpg",
+		eyebrow: "Phingoo",
 		title: "inline review, inside the editor",
 		tint: "147, 164, 189",
 	},
@@ -37,8 +37,8 @@ const POSTERS = [
 
 const REAL_FRAME_POSTERS = [
 	{
-		out: "public/ai-14all/hero-tour-poster.jpg",
-		source: "public/ai-14all/hero-tour.mp4",
+		out: "public/phingoo/hero-tour-poster.jpg",
+		source: "public/phingoo/hero-tour.mp4",
 		frameAt: "1.5", // settled establishing hold (0.567–2.5s; earlier frames catch a transient blank center pane)
 		width: 1600,
 		height: 844,

@@ -23,7 +23,7 @@ for (const a of AI14ALL_DOWNLOAD_ASSETS) {
 // 3. Module version matches the latest published release tag.
 const headers = { "user-agent": "ai-creed-check-downloads" };
 if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-const rel = await fetch("https://api.github.com/repos/ai-creed/ai-14all/releases/latest", {
+const rel = await fetch("https://api.github.com/repos/ai-creed/phingoo/releases/latest", {
 	headers,
 });
 if (!rel.ok) {
@@ -44,7 +44,7 @@ const pages = [];
 })("dist");
 
 const allowed = new Set(AI14ALL_DOWNLOAD_ASSETS.map((a) => a.url));
-const RELEASES_PREFIX = "https://github.com/ai-creed/ai-14all/releases";
+const RELEASES_PREFIX = "https://github.com/ai-creed/phingoo/releases";
 const allowedPages = new Set([
 	AI14ALL_DOWNLOADS.releasePageUrl,
 	...RECENTLY_SHIPPED.map((e) => e.href).filter((h) => h.startsWith(RELEASES_PREFIX)),
@@ -63,7 +63,7 @@ for (const page of pages) {
 		if (!hrefMatch) continue;
 		const href = hrefMatch[1];
 		const isDownload = href.includes("/releases/download/");
-		const isReleasePage = !isDownload && href.includes("github.com/ai-creed/ai-14all/releases");
+		const isReleasePage = !isDownload && href.includes("github.com/ai-creed/phingoo/releases");
 		if (!isDownload && !isReleasePage) continue;
 		if (isDownload && !allowed.has(href)) {
 			errors.push(`download link bypasses module in ${page}: ${href}`);
@@ -86,7 +86,7 @@ for (const page of pages) {
 		if (html.includes(bad)) errors.push(`forbidden install destination "${bad}" in ${page}`);
 	}
 }
-const anchorPage = "dist/projects/ai-14all/index.html";
+const anchorPage = "dist/projects/phingoo/index.html";
 if (!readFileSync(anchorPage, "utf8").includes('id="download"')) {
 	errors.push(`missing id="download" anchor in ${anchorPage}`);
 }
@@ -121,7 +121,7 @@ const MARKER_ALLOWED = new Set([
 	join("src", "components", "RecentlyShipped.astro"),
 ]);
 const FLAGSHIP_MDX = new Set([
-	join("src", "content", "projects", "ai-14all.mdx"),
+	join("src", "content", "projects", "phingoo.mdx"),
 	join("src", "content", "projects", "ai-xavier.mdx"),
 	join("src", "content", "projects", "ai-samantha.mdx"),
 ]);
@@ -135,7 +135,7 @@ const TEXT_RE = /\.(astro|ts|tsx|js|jsx|mjs|cjs|md|mdx|html|json|css|svg|ya?ml)$
 const CODE_RE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const FORBIDDEN_FOLDED = [
 	/\/releases\/download\//,
-	/github\.com\/ai-creed\/ai-14all\/releases/,
+	/github\.com\/ai-creed\/(?:phingoo|ai-14all)\/releases/,
 	/\/releases\/(latest|tag\/)/,
 ];
 
@@ -263,8 +263,8 @@ for (const file of sources) {
 		errors.push(`provenance marker outside its owner components: ${file}`);
 	}
 	if (file === SHIPPED_MODULE) continue; // may carry release-PAGE hrefs + version summaries
-	if (squashed.includes("github.com/ai-creed/ai-14all/releases")) {
-		errors.push(`hand-written ai-14all release URL outside the data modules: ${file}`);
+	if (/github\.com\/ai-creed\/(?:phingoo|ai-14all)\/releases/.test(squashed)) {
+		errors.push(`hand-written Phingoo release URL outside the data modules: ${file}`);
 	}
 	if (/\/releases\/(latest|tag\/)/.test(squashed)) {
 		errors.push(`hand-written release path outside the data modules: ${file}`);
@@ -275,8 +275,8 @@ for (const file of sources) {
 			break;
 		}
 	}
-	if (/ai-14all[-\s]v?\d+\.\d+\.\d+/.test(text)) {
-		errors.push(`hand-written ai-14all version outside the data modules: ${file}`);
+	if (/(?:ai-14all|phingoo)[-\s]v?\d+\.\d+\.\d+/i.test(text)) {
+		errors.push(`hand-written Phingoo version outside the data modules: ${file}`);
 	}
 	if (VERSION_FREE(file) && SEMVER_RE.test(text)) {
 		errors.push(`hand-written exact version in version-free source: ${file}`);
