@@ -1,17 +1,17 @@
-version: 1.9.1
-releaseDate: '2026-07-31T11:42:38.368Z'
-path: https://github.com/ai-creed/ai-14all/releases/download/v1.9.1/ai-14all-1.9.1-universal.dmg
-sha512: AyCH/77outVelCy5zhBAn3RQcAW55PiO6DJiHKkAOfMb0R0iaQhhnvMYRWofhdtyzNJ4j+TEMldZd0o4qaEWAw==
+version: 1.11.0
+releaseDate: '2026-12-04T06:33:19.408Z'
+path: https://github.com/ai-creed/phingoo/releases/download/v1.11.0/ai-14all-1.11.0-universal.dmg
+sha512: gbkRBwgNpZNeBgpyfDLKG79kYMOpjqvq7eRR17/FDvz+axSzddkzPVyq8YQfzeqIavIcXBkJ/plViEvTUETI1g==
 files:
-  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.9.1/ai-14all-1.9.1-arm64-mac.zip
-    sha512: DXLXK2qG7arlv36Q58fDkSUO9lLhtiYZoLZfSH6Nikc+Ujuhw8ml7te8Btz7vpa4unu4EeClSF1VHdVuVH+Hhw==
-    size: 155214099
-  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.9.1/ai-14all-1.9.1-universal-mac.zip
-    sha512: ZZx8HnNmPukoad+OOORK7bYUJ4OhRkZALhQrQAMDsfMdDzG0xRFA2dbCw0YUWhvDPqbojbFdvCA/KMLsOAfKzQ==
-    size: 255288377
-  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.9.1/ai-14all-1.9.1-arm64.dmg
-    sha512: jgy0NYmirbQ7rsGdlt9MXyOEeyUrGXLZuebOENyNcy0De1Jnv01OVEczo44WlKgpuDyL2/KDm6en0SspwhM7eA==
-    size: 156173816
-  - url: https://github.com/ai-creed/ai-14all/releases/download/v1.9.1/ai-14all-1.9.1-universal.dmg
-    sha512: AyCH/77outVelCy5zhBAn3RQcAW55PiO6DJiHKkAOfMb0R0iaQhhnvMYRWofhdtyzNJ4j+TEMldZd0o4qaEWAw==
-    size: 256318089
+  - url: https://github.com/ai-creed/phingoo/releases/download/v1.11.0/ai-14all-1.11.0-arm64-mac.zip
+    sha512: HcZumPUS59hFwaQqRMBEIfPvg2L5ltTBjJC/NfjQ/OtLe7sdyI0ttNtXAdwpVW7rORRDr3Qil/kY7uasJsssyQ==
+    size: 155265430
+  - url: https://github.com/ai-creed/phingoo/releases/download/v1.11.0/ai-14all-1.11.0-universal-mac.zip
+    sha512: S7aFJfVeifmm3GwghKxhz1CPbN1J4dqFo0xX133ROEA+OqDD1Cxpchu4QR7Q12Ai7pqOFsaz3leUaO0SF76+Lw==
+    size: 255353735
+  - url: https://github.com/ai-creed/phingoo/releases/download/v1.11.0/ai-14all-1.11.0-arm64.dmg
+    sha512: FW6ENHq56e9C8179emGymycuxKhEYM/YhaLKezp3R9FnWlQANBZF69gmYSlro2jZ7a9rz2dGCYnv6rsoaV3bnw==
+    size: 156199795
+  - url: https://github.com/ai-creed/phingoo/releases/download/v1.11.0/ai-14all-1.11.0-universal.dmg
+    sha512: gbkRBwgNpZNeBgpyfDLKG79kYMOpjqvq7eRR17/FDvz+axSzddkzPVyq8YQfzeqIavIcXBkJ/plViEvTUETI1g==
+    size: 256379936
