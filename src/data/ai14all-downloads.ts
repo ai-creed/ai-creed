@@ -10,8 +10,8 @@ export interface DownloadAsset {
 // (scripts/ci/update-ai-creed-downloads.mjs in ai-creed/phingoo); keep their
 // exact shape. Releases up to v1.11.0 ship as ai-14all-<ver>-*; Phingoo
 // releases ship as phingoo-<ver>-*.
-const VERSION = "1.11.0";
-const ASSET_PREFIX = "ai-14all";
+const VERSION = "2.0.0";
+const ASSET_PREFIX = "phingoo";
 const BASE = `https://github.com/ai-creed/phingoo/releases/download/v${VERSION}`;
 
 export const AI14ALL_DOWNLOADS = {

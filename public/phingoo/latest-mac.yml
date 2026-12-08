@@ -1,17 +1,17 @@
-version: 1.11.0
-releaseDate: '2026-12-04T06:33:19.408Z'
-path: https://github.com/ai-creed/phingoo/releases/download/v1.11.0/ai-14all-1.11.0-universal.dmg
-sha512: gbkRBwgNpZNeBgpyfDLKG79kYMOpjqvq7eRR17/FDvz+axSzddkzPVyq8YQfzeqIavIcXBkJ/plViEvTUETI1g==
+version: 2.0.0
+releaseDate: '2026-12-08T11:49:27.391Z'
+path: https://github.com/ai-creed/phingoo/releases/download/v2.0.0/phingoo-2.0.0-universal.dmg
+sha512: gdWS54ac4miZj5VJXX8kJnwpr297/BGcELLxBQX9cDFpsODc+eDjhyXq9p+xwe6ShsYJxKOLmeBlSo/U5QNnww==
 files:
-  - url: https://github.com/ai-creed/phingoo/releases/download/v1.11.0/ai-14all-1.11.0-arm64-mac.zip
-    sha512: HcZumPUS59hFwaQqRMBEIfPvg2L5ltTBjJC/NfjQ/OtLe7sdyI0ttNtXAdwpVW7rORRDr3Qil/kY7uasJsssyQ==
-    size: 155265430
-  - url: https://github.com/ai-creed/phingoo/releases/download/v1.11.0/ai-14all-1.11.0-universal-mac.zip
-    sha512: S7aFJfVeifmm3GwghKxhz1CPbN1J4dqFo0xX133ROEA+OqDD1Cxpchu4QR7Q12Ai7pqOFsaz3leUaO0SF76+Lw==
-    size: 255353735
-  - url: https://github.com/ai-creed/phingoo/releases/download/v1.11.0/ai-14all-1.11.0-arm64.dmg
-    sha512: FW6ENHq56e9C8179emGymycuxKhEYM/YhaLKezp3R9FnWlQANBZF69gmYSlro2jZ7a9rz2dGCYnv6rsoaV3bnw==
-    size: 156199795
-  - url: https://github.com/ai-creed/phingoo/releases/download/v1.11.0/ai-14all-1.11.0-universal.dmg
-    sha512: gbkRBwgNpZNeBgpyfDLKG79kYMOpjqvq7eRR17/FDvz+axSzddkzPVyq8YQfzeqIavIcXBkJ/plViEvTUETI1g==
-    size: 256379936
+  - url: https://github.com/ai-creed/phingoo/releases/download/v2.0.0/phingoo-2.0.0-arm64-mac.zip
+    sha512: mI1MZVUt89Zb+ghTRZ6vbzl+e6euzVMGPIZuHFQvrLvbHaffIRDU7YEH70Bpdz+lZMSBUde2GJxJNfdo4XgGdA==
+    size: 155275856
+  - url: https://github.com/ai-creed/phingoo/releases/download/v2.0.0/phingoo-2.0.0-universal-mac.zip
+    sha512: uSD3LT8DJNm6ynPQyKI1iHxLVC+D1XTeJgdS8xXb9mYiIfe5Ra1yFvdc8svGV37SVLc5i8DUYLt+WqUJz8WlCA==
+    size: 255365780
+  - url: https://github.com/ai-creed/phingoo/releases/download/v2.0.0/phingoo-2.0.0-arm64.dmg
+    sha512: RD7JV2mnI7xvALXdovdbAh2V7BkUpASt9FVzTLwap8h+wwDYTyKKD6H2ZPBYggptwOef0dWO+R+Ve2HG2pP0Ug==
+    size: 156245444
+  - url: https://github.com/ai-creed/phingoo/releases/download/v2.0.0/phingoo-2.0.0-universal.dmg
+    sha512: gdWS54ac4miZj5VJXX8kJnwpr297/BGcELLxBQX9cDFpsODc+eDjhyXq9p+xwe6ShsYJxKOLmeBlSo/U5QNnww==
+    size: 256386929
