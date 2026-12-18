@@ -49,12 +49,12 @@ const COPY = [
 		visible: "both",
 	},
 	{
-		sel: '#system a[data-dl-origin="ai14all-downloads"]',
+		sel: '#system a[data-dl-origin="phingoo-site"]',
 		text: "download Phingoo",
 		visible: "desktop",
 	},
 	{
-		sel: '#system a[href="/projects/phingoo#download"]',
+		sel: '#system a[href="https://phingoo.app/#download"]',
 		text: "get Phingoo",
 		visible: "mobile",
 	},
@@ -204,16 +204,16 @@ for (const viewport of VIEWPORTS) {
 					region,
 					exists: !!root,
 					desktop: root
-						? root.querySelectorAll('a[data-dl-origin="ai14all-downloads"]').length
+						? root.querySelectorAll('a[data-dl-origin="phingoo-site"]').length
 						: 0,
 					mobile: root
-						? root.querySelectorAll('a[href="/projects/phingoo#download"]').length
+						? root.querySelectorAll('a[href="https://phingoo.app/#download"]').length
 						: 0,
 				};
 			});
 			const totals = {
-				desktop: document.querySelectorAll('a[data-dl-origin="ai14all-downloads"]').length,
-				mobile: document.querySelectorAll('a[href="/projects/phingoo#download"]').length,
+				desktop: document.querySelectorAll('a[data-dl-origin="phingoo-site"]').length,
+				mobile: document.querySelectorAll('a[href="https://phingoo.app/#download"]').length,
 			};
 			// spec §11.2 "nothing else coral-download on the page": every anchor
 			// painted with the accent fill must be one of the two approved forms —
@@ -224,8 +224,8 @@ for (const viewport of VIEWPORTS) {
 			const coralStray = coralLinks
 				.filter(
 					(el) =>
-						el.getAttribute("data-dl-origin") !== "ai14all-downloads" &&
-						el.getAttribute("href") !== "/projects/phingoo#download",
+						el.getAttribute("data-dl-origin") !== "phingoo-site" &&
+						el.getAttribute("href") !== "https://phingoo.app/#download",
 				)
 				.map((el) => el.getAttribute("href") ?? "(no href)");
 			const coralTotal = coralLinks.length;

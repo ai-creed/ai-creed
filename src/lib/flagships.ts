@@ -51,12 +51,12 @@ export async function getFlagships(): Promise<Flagship[]> {
 		if (id === "phingoo") {
 			if (hp.desktopCta.href) {
 				fail(
-					"Phingoo desktopCta.href must be absent — downloads resolve from src/data/ai14all-downloads.ts",
+					"Phingoo desktopCta.href must be absent — the desktop CTA always links to phingoo.app",
 				);
 			}
-			if (hp.mobileCta.href !== "/projects/phingoo#download") {
+			if (hp.mobileCta.href !== "https://phingoo.app/#download") {
 				fail(
-					`Phingoo mobileCta.href must be exactly /projects/phingoo#download, got ${hp.mobileCta.href}`,
+					`Phingoo mobileCta.href must be exactly https://phingoo.app/#download, got ${hp.mobileCta.href}`,
 				);
 			}
 		} else {

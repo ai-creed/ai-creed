@@ -115,7 +115,7 @@ for (const viewport of VIEWPORTS) {
 				};
 				const links = [
 					...document.querySelectorAll(
-						'a[data-dl-origin="ai14all-downloads"], a[href="/projects/phingoo#download"]',
+						'a[data-dl-origin="phingoo-site"], a[href="https://phingoo.app/#download"]',
 					),
 				].filter(isVisible);
 				// coral exclusivity (spec §11.2): no VISIBLE accent-filled anchor may
@@ -124,8 +124,8 @@ for (const viewport of VIEWPORTS) {
 					(el) =>
 						getComputedStyle(el).backgroundColor === "rgb(255, 129, 99)" &&
 						isVisible(el) &&
-						el.getAttribute("data-dl-origin") !== "ai14all-downloads" &&
-						el.getAttribute("href") !== "/projects/phingoo#download",
+						el.getAttribute("data-dl-origin") !== "phingoo-site" &&
+						el.getAttribute("href") !== "https://phingoo.app/#download",
 				).length;
 				return {
 					total: links.length,

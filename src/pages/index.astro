@@ -10,7 +10,7 @@ import AutonomousLoop from "~/components/AutonomousLoop.astro";
 import RecentlyShipped from "~/components/RecentlyShipped.astro";
 import Creed from "~/components/Creed.astro";
 import EngineRoom from "~/components/EngineRoom.astro";
-import Ai14allReleaseLink from "~/components/Ai14allReleaseLink.astro";
+import PhingooSiteLink from "~/components/PhingooSiteLink.astro";
 import { getFlagships } from "~/lib/flagships";
 
 // getFlagships() returns exactly the three flagships sorted by rank.
@@ -39,9 +39,9 @@ const [ai14all, xavier, samantha] = await getFlagships();
 		<h2 class="display">run your agents in Phingoo. stay for the loop we're building.</h2>
 		<div class="ctas">
 			<span class="cta-desktop">
-				<Ai14allReleaseLink kind="releasePage" variant="button" label="download Phingoo" />
+				<PhingooSiteLink variant="button" label="download Phingoo" />
 			</span>
-			<a class="btn primary cta-mobile" href="/projects/phingoo#download">get Phingoo</a>
+			<a class="btn primary cta-mobile" href="https://phingoo.app/#download">get Phingoo</a>
 			<a class="btn ghost" href="https://github.com/ai-creed">community — github</a>
 		</div>
 	</section>
