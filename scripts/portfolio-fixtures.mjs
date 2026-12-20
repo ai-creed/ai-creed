@@ -85,6 +85,112 @@ export const journalMany = {
 	...journalDocument(journal.older, "2026-10-04T00:00:00Z"),
 };
 
+export const figureCode = `const ${"reallyLongIdentifier".repeat(18)} = "end of line";\nreturn "second line";\n`;
+export const figureEvents = [
+	{ iso: "2026-11-20", label: "November 20", description: "Record the first run." },
+	{ iso: "2026-12-20", label: "December 20", description: "Publish the results." },
+];
+export const stillFigures = [
+	{
+		kind: "image",
+		label: "Field image",
+		caption: "A field image",
+		alternative: "A ring over a dark field",
+	},
+	{
+		kind: "screenshot",
+		label: "Application screenshot",
+		caption: "The application view",
+		alternative: "The application showing a ring",
+	},
+	{
+		kind: "diagram",
+		label: "Review workflow",
+		caption: "Steps in the review workflow",
+		alternative: "Publish the result",
+	},
+];
+const playerImport = 'import MarsPlayer from "../../components/MarsPlayer.astro";';
+const stills = stillFigures
+	.map(({ kind, caption, label, alternative }) => {
+		const content =
+			kind === "diagram"
+				? "<ol>" +
+					[
+						"Collect the source material",
+						"Prepare the initial draft",
+						"Read the draft",
+						"Check the examples",
+						"Review the findings",
+						alternative,
+					]
+						.map(
+							(step) =>
+								`<li><strong>${step}</strong><p>Keep the notes with the result for the next person.</p></li>`,
+						)
+						.join("") +
+					"</ol>"
+				: `<img src="/fixture-field.svg" width="1000" height="1360" alt="${alternative}" />`;
+		return `<ArticleFigure kind="${kind}" caption="${caption}" label="${label}">\n  ${content}\n</ArticleFigure>`;
+	})
+	.join("\n\n");
+
+export const figurePaths = {
+	text: "/writing/text-figures/",
+	mixed: "/writing/mixed-figures/",
+	twoPlayers: "/writing/two-players/",
+};
+export const figureFiles = {
+	...journalDocument(
+		{ slug: "text-figures", title: "Text only" },
+		instant,
+		"text-figures.md",
+		"First paragraph.\n\nSecond paragraph.",
+	),
+	...journalDocument(
+		{ slug: "mixed-figures", title: "Mixed article" },
+		instant,
+		"mixed-figures.mdx",
+		`import ArticleFigure from "../../components/ArticleFigure.astro";
+import Timeline from "../../components/Timeline.astro";
+${playerImport}
+
+The first paragraph includes \x60inline code\x60 and an identifier ${"unbrokenIdentifier".repeat(23)}.
+
+Read the [source notes](/#writing).
+
+## Results
+
+\x60\x60\x60js
+${figureCode}\x60\x60\x60
+
+<table>
+  <thead><tr>${Array.from({ length: 16 }, (_, i) => `<th scope="col">Column ${i + 1}</th>`).join("")}</tr></thead>
+  <tbody><tr>${Array.from({ length: 16 }, (_, i) => `<td>Result ${i + 1}</td>`).join("")}</tr></tbody>
+</table>
+
+<Timeline events={${JSON.stringify(figureEvents)}} />
+
+## Field notes
+
+<ArticleFigure kind="video" label="Mars episode" caption="The Mars episode in English and Vietnamese">
+  <p slot="introduction">The next clip explains why the sunset on Mars looks blue.</p>
+  <MarsPlayer />
+</ArticleFigure>
+
+${stills}
+`,
+	),
+	...journalDocument(
+		{ slug: "two-players", title: "Two players" },
+		instant,
+		"two-players.mdx",
+		`${playerImport}\n\n<MarsPlayer />\n\n<MarsPlayer />`,
+	),
+	"public/fixture-field.svg":
+		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1360"><rect width="1000" height="1360" fill="#24242e"/><circle cx="500" cy="650" r="200" fill="none" stroke="#fadddc" stroke-width="38"/></svg>',
+};
+
 function hiddenDocument(slug, data = {}, svg = slug) {
 	return {
 		...document({

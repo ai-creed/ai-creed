@@ -1,0 +1,264 @@
+---
+interface Props {
+	kind: "image" | "screenshot" | "diagram" | "video";
+	caption: string;
+	label: string;
+}
+
+const { kind, caption, label } = Astro.props;
+---
+
+<div class="figure-layout" class:list={[{ "with-introduction": Astro.slots.has("introduction") }]}>
+	{
+		Astro.slots.has("introduction") && (
+			<div class="figure-introduction">
+				<slot name="introduction" />
+			</div>
+		)
+	}
+	<figure data-kind={kind} data-article-figure>
+		{
+			kind === "video" ? (
+				<slot />
+			) : (
+				<>
+					<div class="still-frame" data-figure-frame>
+						<div class="still" data-figure-still>
+							<slot />
+						</div>
+						<button
+							class="zoom-trigger"
+							data-figure-open
+							type="button"
+							aria-label={`Zoom ${label}`}
+							aria-haspopup="dialog"
+							hidden
+						>
+							<svg
+								aria-hidden="true"
+								width="18"
+								height="18"
+								viewBox="0 0 20 20"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+							>
+								<path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5" />
+							</svg>
+						</button>
+					</div>
+					<dialog class="article-zoom" data-figure-zoom aria-label={label}>
+						<div class="zoom-toolbar">
+							<span>{label}</span>
+							<button class="zoom-close" data-figure-close type="button" autofocus>
+								Close
+							</button>
+						</div>
+						<div
+							class="zoom-content"
+							data-figure-zoom-content
+							tabindex="0"
+							role="region"
+							aria-label={`${label} detail`}
+						/>
+					</dialog>
+				</>
+			)
+		}
+		<figcaption>{caption}</figcaption>
+	</figure>
+</div>
+
+<style>
+	.figure-layout {
+		margin-block: 36px;
+	}
+	.with-introduction {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) min(28%, 228px);
+		align-items: start;
+		gap: clamp(26px, 3.2vw, 48px);
+	}
+	figure {
+		margin: 0;
+	}
+	figure:not([data-kind="video"]) {
+		--edge: clamp(0px, 50vw - 450px, 92px);
+		margin-inline: calc(-1 * var(--edge));
+	}
+	figure[data-kind="video"] {
+		width: min(100%, 228px);
+	}
+	figure[data-kind="video"] :global(.film) {
+		display: flex;
+		flex-direction: column-reverse;
+		gap: 0;
+		min-height: 0;
+		padding: 0;
+	}
+	figure[data-kind="video"] :global(.cover) {
+		width: 100%;
+	}
+	figure[data-kind="video"] :global(.film-copy) {
+		width: 100%;
+		padding: 12px;
+	}
+	figcaption {
+		margin-top: 11px;
+		color: var(--fg-dim);
+		font-size: 14px;
+		line-height: 1.5;
+		letter-spacing: -0.007em;
+		text-align: center;
+		text-wrap: pretty;
+	}
+	.still-frame {
+		position: relative;
+	}
+	.still {
+		overflow: hidden;
+		border: 1px solid #343439;
+		border-radius: 12px;
+	}
+	.still :global(:is(img, picture, svg)) {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	[data-kind="diagram"] .still {
+		background:
+			radial-gradient(circle, #ffffff0c 1px, transparent 1.2px) center / 13px 13px,
+			#18181b;
+	}
+	[data-kind="diagram"] .still :global(ol) {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+		gap: 18px;
+		margin: 0;
+		padding: 58px 18px 24px;
+	}
+	[data-kind="diagram"] .still :global(li)::marker {
+		color: transparent;
+	}
+	[data-kind="diagram"] .still :global(li) {
+		position: relative;
+		padding: 14px;
+		border: 1px solid #414148;
+		border-radius: 8px;
+		background: #222225;
+		font-size: 15px;
+		line-height: 1.4;
+	}
+	[data-kind="diagram"] .still :global(li + li)::before {
+		position: absolute;
+		top: calc(50% - 4px);
+		left: -15px;
+		width: 8px;
+		height: 8px;
+		border-top: 1px solid #aaaab4;
+		border-right: 1px solid #aaaab4;
+		transform: rotate(45deg);
+		content: "";
+	}
+	[data-kind="diagram"] .still :global(strong) {
+		color: var(--fg);
+		font-size: 17px;
+		font-weight: 550;
+	}
+	[data-kind="diagram"] .still :global(li p) {
+		margin: 5px 0 0;
+	}
+	button {
+		min-width: 44px;
+		min-height: 44px;
+		padding: 0 9px;
+		border: 1px solid #454548;
+		border-radius: 7px;
+		background: #26262a;
+		color: var(--fg);
+		font: inherit;
+		font-size: 14px;
+		cursor: pointer;
+	}
+	button:hover {
+		background: #761919;
+	}
+	.zoom-trigger {
+		position: absolute;
+		inset: 8px 8px auto auto;
+		display: grid;
+		place-items: center;
+	}
+	.zoom-trigger[hidden] {
+		display: none;
+	}
+	.article-zoom {
+		width: min(calc(100% - 24px), 960px);
+		max-height: calc(100dvh - 24px);
+		margin: auto;
+		padding: 10px;
+		border: 1px solid #454548;
+		border-radius: 14px;
+		background: #18181b;
+		color: var(--fg);
+	}
+	.article-zoom[open] {
+		display: flex;
+		flex-direction: column;
+	}
+	.article-zoom::backdrop {
+		background: #000c;
+	}
+	.zoom-toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding-bottom: 10px;
+		font-size: 15px;
+	}
+	.zoom-content {
+		min-height: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+	}
+	figure:not([data-kind="diagram"]) .zoom-content .still {
+		min-width: 1040px;
+	}
+	@media (min-width: 1280px) {
+		figure:not([data-kind="video"]) {
+			margin-right: calc(-1 * clamp(14px, 12vw - 138px, 44px));
+		}
+		.article-zoom {
+			transform: translateX(-40px);
+		}
+	}
+	@media (max-width: 800px) {
+		.figure-layout {
+			margin-block: 27px;
+		}
+		[data-kind="diagram"] .still :global(ol) {
+			grid-auto-flow: row;
+			grid-auto-columns: auto;
+			max-width: 380px;
+			margin-inline: auto;
+			padding-inline: 14px;
+		}
+		[data-kind="diagram"] .still :global(li + li)::before {
+			top: -15px;
+			left: calc(50% - 4px);
+			transform: rotate(135deg);
+		}
+	}
+	@media (max-width: 680px) {
+		.with-introduction {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0;
+		}
+		figure[data-kind="video"] {
+			width: min(68%, 228px);
+			margin: 0 auto;
+		}
+	}
+</style>

@@ -1,4 +1,10 @@
-import { html, parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
+import {
+	defaultTreeAdapter,
+	html,
+	parseFragment,
+	serialize,
+	type DefaultTreeAdapterTypes,
+} from "parse5";
 
 type Node = DefaultTreeAdapterTypes.Node;
 type Element = DefaultTreeAdapterTypes.Element;
@@ -31,13 +37,37 @@ function fragmentId(href: string): string {
 export function indexSections(source: string): {
 	html: string;
 	links: { id: string; text: string }[];
+	hasPlayer: boolean;
 } {
 	const fragment = parseFragment(source);
 	const nodes = [...elements(fragment)];
+	const hasPlayer = nodes.some((node) => node.tagName === "div" && attr(node, "data-mars"));
+	const tables = nodes.filter(
+		(node) => node.namespaceURI === html.NS.HTML && node.tagName === "table",
+	);
+	for (const table of tables) {
+		const parent = table.parentNode;
+		if (!parent) continue;
+		const caption = table.childNodes.find(
+			(node) => "tagName" in node && node.tagName === "caption",
+		);
+		const label = caption && textContent(caption).trim();
+		const region = defaultTreeAdapter.createElement("div", html.NS.HTML, [
+			{ name: "class", value: "table-scroll" },
+			{ name: "tabindex", value: "0" },
+			{ name: "role", value: "region" },
+			{ name: "aria-label", value: label || "Scrollable table" },
+		]);
+		defaultTreeAdapter.insertBefore(parent, region, table);
+		defaultTreeAdapter.detachNode(table);
+		defaultTreeAdapter.appendChild(region, table);
+	}
 	const headings = nodes.filter(
 		(node) => node.namespaceURI === html.NS.HTML && node.tagName === "h2",
 	);
-	if (!headings.length) return { html: source, links: [] };
+	if (!headings.length) {
+		return { html: tables.length ? serialize(fragment) : source, links: [], hasPlayer };
+	}
 
 	const indexed = new Set(headings);
 	const usedIds = new Set(["main", "top"]);
@@ -80,5 +110,5 @@ export function indexSections(source: string): {
 		const replacement = movedIds.get(fragmentId(href.value));
 		if (replacement) href.value = `#${encodeURIComponent(replacement)}`;
 	}
-	return { html: serialize(fragment), links };
+	return { html: serialize(fragment), links, hasPlayer };
 }

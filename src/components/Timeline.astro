@@ -1,0 +1,50 @@
+---
+interface Props {
+	events: { iso: string; label: string; description: string }[];
+}
+
+const { events } = Astro.props;
+---
+
+<ol class="article-timeline" role="list">
+	{
+		events.map(({ iso, label, description }) => (
+			<li>
+				<time datetime={iso}>{label}</time>
+				<p>{description}</p>
+			</li>
+		))
+	}
+</ol>
+
+<style>
+	ol {
+		margin: 28px 0;
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		display: grid;
+		grid-template-columns: minmax(0, 10em) minmax(0, 1fr);
+		align-items: baseline;
+		gap: 16px;
+		padding: 14px 0;
+		border-block-start: 1px solid var(--border);
+	}
+	li:last-child {
+		border-block-end: 1px solid var(--border);
+	}
+	time {
+		color: var(--fg-dim);
+		font: 14px/1.5 var(--font-mono);
+	}
+	li p {
+		margin: 0;
+	}
+	@media (max-width: 720px) {
+		li {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 3px;
+		}
+	}
+</style>

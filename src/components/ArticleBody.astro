@@ -1,7 +1,7 @@
 ---
 import { indexSections } from "~/lib/sections";
 
-const { html, links } = indexSections((await Astro.slots.render("default")) ?? "");
+const { html, links, hasPlayer } = indexSections((await Astro.slots.render("default")) ?? "");
 ---
 
 <article class="reader" data-article-body>
@@ -51,12 +51,39 @@ const { html, links } = indexSections((await Astro.slots.render("default")) ?? "
 	</div>
 	<slot name="footer" />
 </article>
+{hasPlayer && <script is:inline defer src="/piirax-player.js" />}
 
 <script>
 	for (const article of document.querySelectorAll("[data-article-body]")) {
 		const prose = article.querySelector(".prose")!;
 		const headings = Array.from(prose.querySelectorAll<HTMLHeadingElement>("h2"));
 		const links = article.querySelectorAll<HTMLAnchorElement>("[data-section-index] a");
+		for (const figure of prose.querySelectorAll("[data-article-figure]")) {
+			const trigger = figure.querySelector<HTMLButtonElement>("[data-figure-open]");
+			const dialog = figure.querySelector<HTMLDialogElement>("[data-figure-zoom]");
+			const frame = figure.querySelector<HTMLElement>("[data-figure-frame]");
+			const still = frame?.querySelector("[data-figure-still]");
+			const content = dialog?.querySelector<HTMLElement>("[data-figure-zoom-content]");
+			if (!trigger || !dialog || !frame || !still || !content) continue;
+			let priorY = 0;
+			trigger.hidden = false;
+			trigger.addEventListener("click", () => {
+				priorY = scrollY;
+				frame.style.minHeight = `${frame.getBoundingClientRect().height}px`;
+				content.append(still);
+				dialog.showModal();
+				content.scrollTo(0, 0);
+			});
+			dialog.querySelector("[data-figure-close]")?.addEventListener("click", () => {
+				dialog.close();
+			});
+			dialog.addEventListener("close", () => {
+				frame.prepend(still);
+				frame.style.minHeight = "";
+				trigger.focus({ preventScroll: true });
+				window.scrollTo({ top: priorY, behavior: "instant" });
+			});
+		}
 		const menu = article.querySelector<HTMLDetailsElement>("details.contents");
 		const summary = menu?.querySelector("summary");
 		if (!menu || !summary) continue;
@@ -233,7 +260,7 @@ const { html, links } = indexSections((await Astro.slots.render("default")) ?? "
 	.prose :global(p) {
 		margin-bottom: 1.15em;
 	}
-	.prose :global(p:first-child) {
+	.prose > :global(p:first-child) {
 		color: var(--fg);
 		font-size: 1.28em;
 		letter-spacing: -0.025em;
@@ -246,6 +273,43 @@ const { html, links } = indexSections((await Astro.slots.render("default")) ?? "
 		line-height: 1.16;
 		letter-spacing: -0.04em;
 		scroll-margin-top: 40px;
+	}
+	.prose :global(code) {
+		padding: 0.11em 0.26em;
+		border-radius: 4px;
+		background: #232326;
+		color: #f0edf0;
+		font: 0.84em/1.7 var(--font-mono);
+	}
+	.prose :global(pre) {
+		max-width: 100%;
+		margin: 22px 0 26px;
+		padding: clamp(14px, 2vw, 23px);
+		overflow-x: auto;
+		border: 1px solid var(--border);
+		border-radius: 9px;
+		white-space: pre;
+		overflow-wrap: normal;
+	}
+	.prose :global(pre code) {
+		padding: 0;
+		background: transparent;
+		font-size: clamp(13px, 1.12vw, 16px);
+	}
+	.prose :global(.table-scroll) {
+		max-width: 100%;
+		margin-block: 26px;
+		overflow-x: auto;
+	}
+	.prose :global(table) {
+		border-collapse: collapse;
+	}
+	.prose :global(:is(th, td)) {
+		min-width: 8ch;
+		padding: 8px 14px;
+		border: 1px solid var(--border);
+		text-align: left;
+		white-space: nowrap;
 	}
 	@media (min-width: 1280px) {
 		.contents {

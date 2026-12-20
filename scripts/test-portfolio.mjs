@@ -29,6 +29,11 @@ import {
 	futureFiles,
 	privateMarkers,
 	futureMarkers,
+	figureCode,
+	figureEvents,
+	figureFiles,
+	figurePaths,
+	stillFigures,
 } from "./portfolio-fixtures.mjs";
 
 const probe = {
@@ -1065,6 +1070,23 @@ async function checkMarsFullscreen(origin, path) {
 					(node) => node.currentTime >= 0.5,
 					await video.elementHandle(),
 				);
+				const track = video.locator("track");
+				await track.evaluate((node) => {
+					node.track.mode = "showing";
+				});
+				await page.waitForFunction(
+					(node) => node.track.activeCues.length > 0,
+					await track.elementHandle(),
+				);
+				eq(
+					await track.evaluate((node) => {
+						const cue = node.track.activeCues[0];
+						const current = node.parentElement.currentTime;
+						node.track.mode = "disabled";
+						return [cue.text, cue.startTime <= current && current <= cue.endTime];
+					}),
+					[marsFirstCues[language], true],
+				);
 				const bounds = await video.boundingBox();
 				await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height - 24);
 				const { nodes } = await cdp.send("DOM.getFlattenedDocument", {
@@ -1093,12 +1115,12 @@ async function checkMarsFullscreen(origin, path) {
 	}
 }
 
-async function checkMarsPage(origin, path) {
+async function checkMarsPage(origin, path, options = {}) {
 	for (const trigger of ["Play the Mars episode", "Watch"]) {
 		for (const first of ["en", "vi"]) {
 			for (const keyboard of [false, true]) {
 				for (const escape of [false, true]) {
-					const page = await browser.newPage();
+					const page = await browser.newPage(options);
 					page.setDefaultTimeout(5000);
 					try {
 						await checkMarsVisit(page, origin, path, {
@@ -1119,7 +1141,7 @@ async function checkMarsPage(origin, path) {
 			}
 		}
 	}
-	const blocked = await browser.newPage();
+	const blocked = await browser.newPage(options);
 	try {
 		await blocked.addInitScript(() => {
 			HTMLMediaElement.prototype.play = () =>
@@ -1139,7 +1161,7 @@ async function checkMarsPage(origin, path) {
 	} finally {
 		await blocked.close();
 	}
-	const noScript = await browser.newPage({ javaScriptEnabled: false });
+	const noScript = await browser.newPage({ ...options, javaScriptEnabled: false });
 	try {
 		await noScript.goto(origin + path);
 		const root = noScript.locator("[data-mars]").first();
@@ -2000,6 +2022,279 @@ async function sections() {
 	);
 }
 
+const articleViewport = (width) => ({ viewport: { width, height: width <= 400 ? 844 : 900 } });
+const articlePlayerScript = 'script[src="/piirax-player.js"]';
+
+async function checkFigureStacking(origin) {
+	const page = await browser.newPage();
+	try {
+		await page.goto(origin + figurePaths.mixed);
+		for (const [boundary, earlier, later] of [
+			[720, ".article-timeline time", ".article-timeline li p"],
+			[680, ".figure-introduction", 'figure[data-kind="video"]'],
+			[800, '[data-kind="diagram"] li:first-child', '[data-kind="diagram"] li:nth-child(2)'],
+		]) {
+			for (const width of [boundary, boundary + 1]) {
+				await page.setViewportSize({ width, height: 900 });
+				const [start, end] = await Promise.all(
+					[earlier, later].map((selector) =>
+						page.locator(selector).first().boundingBox(),
+					),
+				);
+				eq(
+					end.y >= start.y + start.height - 1,
+					width <= boundary,
+					`${earlier} at ${width}px`,
+				);
+			}
+		}
+	} finally {
+		await page.close();
+	}
+}
+
+async function checkStillFigure(page, { kind, label, caption, alternative }) {
+	const figure = page.locator(`figure[data-kind="${kind}"]`);
+	const still = figure.locator("[data-figure-still]");
+	const trigger = figure.getByRole("button", { name: `Zoom ${label}`, exact: true });
+	const dialog = figure.getByRole("dialog", { name: label, exact: true });
+	eq(await figure.locator("figcaption").innerText(), caption);
+	if (kind === "diagram") ok(await still.getByText(alternative, { exact: true }).isVisible());
+	else ok(await still.getByRole("img", { name: alternative, exact: true }).isVisible());
+	const original = await still.elementHandle();
+	const overlapsIndex = (target) =>
+		target.evaluate((node) => {
+			const rail = document.querySelector(".rail nav");
+			if (!rail.getClientRects().length) return false;
+			const a = node.getBoundingClientRect();
+			const b = rail.getBoundingClientRect();
+			return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+		});
+	for (const escape of [false, true]) {
+		await trigger.scrollIntoViewIfNeeded();
+		const priorY = await page.evaluate(() => scrollY);
+		eq(await overlapsIndex(still), false);
+		if (escape) {
+			await trigger.focus();
+			await page.keyboard.press("Enter");
+		} else await trigger.click();
+		await dialog.waitFor({ state: "visible" });
+		ok(await original.evaluate((node) => node.closest("dialog").open));
+		eq(await overlapsIndex(dialog), false);
+		ok(
+			await dialog.evaluate((node) => {
+				const box = node.getBoundingClientRect();
+				return (
+					box.left >= 0 &&
+					box.right <= innerWidth &&
+					box.top >= 0 &&
+					box.bottom <= innerHeight
+				);
+			}),
+		);
+		if (kind !== "diagram" || page.viewportSize().width <= 400) {
+			const scrollArea = dialog.locator("[data-figure-zoom-content]");
+			ok(await scrollArea.evaluate((node) => node.scrollHeight > node.clientHeight));
+			await scrollArea.hover();
+			await page.mouse.wheel(0, 200);
+			await page.waitForFunction(
+				(node) => node.scrollTop > 0,
+				await scrollArea.elementHandle(),
+			);
+			eq(await page.evaluate(() => scrollY), priorY);
+		}
+		if (escape) await page.keyboard.press("Escape");
+		else await dialog.getByRole("button", { name: "Close", exact: true }).click();
+		await page.waitForFunction((node) => !node.closest("dialog"), original);
+		eq(
+			[
+				await dialog.isVisible(),
+				await trigger.evaluate((node) => document.activeElement === node),
+				await page.evaluate(() => scrollY),
+			],
+			[false, true, priorY],
+		);
+	}
+}
+
+async function checkFigureArticle(origin, width) {
+	const page = await browser.newPage(articleViewport(width));
+	try {
+		await page.goto(origin + figurePaths.text);
+		eq(
+			await Promise.all(
+				["figure", ".rail", articlePlayerScript].map((selector) =>
+					page.locator(selector).count(),
+				),
+			),
+			[0, 0, 0],
+		);
+		const prose = page.locator(".prose");
+		const [first, second] = await Promise.all(
+			(await prose.locator("p").all()).map((p) => p.boundingBox()),
+		);
+		ok(second.y - first.y - first.height < 32);
+		await page.goto(origin + figurePaths.mixed);
+		eq(await page.locator(articlePlayerScript).count(), 1);
+		await page.locator('[data-kind="video"] [data-mars-open]').first().waitFor();
+		ok(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+			),
+		);
+		eq(await prose.locator("p code").first().innerText(), "inline code");
+		const pre = prose.locator("pre");
+		eq(
+			await pre.locator("code").evaluate((node) => {
+				const range = document.createRange();
+				range.selectNodeContents(node);
+				const selection = getSelection();
+				selection.removeAllRanges();
+				selection.addRange(range);
+				const text = selection.toString();
+				selection.removeAllRanges();
+				return text;
+			}),
+			figureCode.trimEnd(),
+		);
+		ok(
+			await pre.evaluate((node) => {
+				node.scrollLeft = node.scrollWidth;
+				return (
+					node.scrollLeft > 0 && node.scrollLeft + node.clientWidth === node.scrollWidth
+				);
+			}),
+		);
+		const region = prose.getByRole("region", { name: "Scrollable table" });
+		const table = region.getByRole("table");
+		eq(
+			await table.getByRole("cell").allInnerTexts(),
+			Array.from({ length: 16 }, (_, i) => `Result ${i + 1}`),
+		);
+		await region.focus();
+		await page.keyboard.press("ArrowRight");
+		await page.waitForFunction((node) => node.scrollLeft > 0, await region.elementHandle());
+		ok(
+			await region.evaluate((node) => {
+				node.scrollLeft = node.scrollWidth;
+				const cell = node.querySelector("tbody td:last-child").getBoundingClientRect();
+				return (
+					node === document.activeElement &&
+					node.scrollLeft > 0 &&
+					cell.right <= node.getBoundingClientRect().right + 1
+				);
+			}),
+		);
+		eq(await page.locator("ol.article-timeline > li").count(), 2);
+		eq(
+			await page
+				.locator("ol.article-timeline > li > time")
+				.evaluateAll((nodes) => nodes.map((node) => [node.dateTime, node.textContent])),
+			figureEvents.map(({ iso, label }) => [iso, label]),
+		);
+		eq(
+			await page.locator('figure[data-kind="video"] figcaption').innerText(),
+			"The Mars episode in English and Vietnamese",
+		);
+		for (const figure of stillFigures) await checkStillFigure(page, figure);
+	} finally {
+		await page.close();
+	}
+}
+
+async function checkFiguresWithoutScript(origin, width) {
+	const page = await browser.newPage({ ...articleViewport(width), javaScriptEnabled: false });
+	try {
+		await page.goto(origin + figurePaths.mixed);
+		const prose = page.locator(".prose");
+		ok(await prose.getByText("inline code", { exact: true }).isVisible());
+		eq(await prose.locator("pre code").textContent(), figureCode.trimEnd());
+		eq(
+			await prose.getByRole("link", { name: "source notes" }).getAttribute("href"),
+			"/#writing",
+		);
+		for (const { kind, alternative, caption } of stillFigures) {
+			const figure = prose.locator(`figure[data-kind="${kind}"]`);
+			eq(await figure.locator("figcaption").innerText(), caption);
+			ok(
+				await (
+					kind === "diagram"
+						? figure.getByText(alternative, { exact: true })
+						: figure.getByRole("img", { name: alternative })
+				).isVisible(),
+			);
+		}
+		eq(await prose.getByRole("button").count(), 0);
+		if (width < 1280) await page.getByText("Contents", { exact: true }).click();
+		await jump(
+			page,
+			page
+				.getByRole("navigation", { name: "Article sections" })
+				.getByRole("link", { name: "Field notes" }),
+			"section-field-notes",
+		);
+	} finally {
+		await page.close();
+	}
+}
+
+async function checkTwoPlayers(origin) {
+	const page = await browser.newPage();
+	const pending = Promise.withResolvers();
+	try {
+		await page.route("**/mars-vi.webm", async (route) => {
+			await pending.promise;
+			await route.continue();
+		});
+		await page.goto(origin + figurePaths.twoPlayers);
+		const players = page.locator("[data-mars]");
+		await players.first().getByRole("button", { name: "Watch" }).click();
+		const dialog = players.first().getByRole("dialog");
+		await checkMarsPlayback(dialog, origin, "en");
+		await Promise.all([
+			page.waitForRequest(`${origin}/portfolio/mars-vi.webm`),
+			dialog.getByRole("button", { name: "VI", exact: true }).click(),
+		]);
+		await dialog.getByRole("button", { name: "Close", exact: true }).click();
+		await players.last().getByRole("button", { name: "Watch" }).click();
+		pending.resolve();
+		await checkMarsPlayback(players.last().getByRole("dialog"), origin, "en");
+		eq(
+			[
+				await players
+					.first()
+					.locator("video")
+					.evaluate((node) => node.paused),
+				await players.last().locator("dialog").getAttribute("lang"),
+				await page.locator(articlePlayerScript).count(),
+			],
+			[true, "en", 1],
+		);
+	} finally {
+		pending.resolve();
+		await page.close();
+	}
+}
+
+async function figures() {
+	const mixed = await buildCase(figureFiles, instant);
+	await withBrowserSite(mixed, async (origin) => {
+		await checkFigureStacking(origin);
+		for (const width of [390, 1440]) {
+			await checkFigureArticle(origin, width);
+			await checkFiguresWithoutScript(origin, width);
+			await checkMarsPage(origin, figurePaths.mixed, articleViewport(width));
+		}
+		await checkTwoPlayers(origin);
+		const media = spawnSync("pnpm", ["run", "check:media"], {
+			cwd: mixed.root,
+			encoding: "utf8",
+		});
+		if (media.error) throw media.error;
+		eq(media.status, 0, media.stdout + media.stderr);
+	});
+}
+
 const groups = {
 	policy,
 	collection,
@@ -2013,6 +2308,7 @@ const groups = {
 	publication,
 	article,
 	sections,
+	figures,
 };
 const names = process.argv.slice(2);
 await withTestRoot(async (root) => {
