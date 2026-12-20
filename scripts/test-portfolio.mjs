@@ -1,5 +1,6 @@
 import { deepEqual as eq, ok, throws } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { hash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -215,6 +216,22 @@ async function assets() {
 		eq(lines.filter((line) => timestamp.test(line)).length, expectedCueCount, language);
 		const video = await stat(join(directory, `mars-${language}.webm`));
 		ok(video.isFile() && video.size > 0, language);
+	}
+
+	// Update these digests after reviewing new exports against the original media.
+	const reviewedDigests = {
+		"vu.webp": "1ba3232e3c3efe504db9b65394511daa1bc35d53302e9db814d60ca703ddcd8c",
+		"vu-small.webp": "ba5575a9118122d708228d1bcc6a7d3d43f5e7aae09dc86041746135b45c521d",
+		"mark.png": "3034b2977aca9835cef18d1098e3cbaf74b7f9a5d6f83f233c8d40b14145b31c",
+		"mars.webp": "5fb5aed5cc3e5de3e01029ef9dcd9c128dd6c44df3e059296f9aa4edbc582a23",
+		"mars-en.webm": "8dcd486e388cae6930f0e9937b87674b6be5b28a4a82d05231cc183a6beef5d0",
+		"mars-vi.webm": "8915b7ba206c8966d97f27dd2a612247e8bd2b586b6319960c70fa6b8506ce9a",
+		"en.vtt": "5a52184be80673264cb9d0c711b0f75b0ab3cc726aa96335b414ec1d33772fc7",
+		"vi.vtt": "f2b6e06d4972c2e5b7c925d9a23a83fe55d39b9369e35990887c06deaf0adbc6",
+	};
+	for (const [name, digest] of Object.entries(reviewedDigests)) {
+		const bytes = await readFile(join(directory, name));
+		eq(hash("sha256", bytes), digest, `${name} differs from the reviewed asset`);
 	}
 }
 
