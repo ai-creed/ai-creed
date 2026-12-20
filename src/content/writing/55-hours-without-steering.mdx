@@ -1,0 +1,107 @@
+---
+slug: 55-hours-without-steering
+title: 55 hours without steering
+excerpt:
+    I started an ai-whisper workflow on Wednesday afternoon. By Friday night, Claude had found a bug the
+    tests missed, Codex had fixed it, and neither had needed my help.
+published: true
+publishedAt: 2026-12-20T21:35:34+07:00
+emphasis: 55 hours
+---
+
+import WhisperReviewLoop from "../../components/WhisperReviewLoop.astro";
+
+I started an ai-whisper workflow on Wednesday afternoon, with Codex writing the code and Claude reviewing it.
+Most of my runs take 5 to 10 hours. I didn’t expect this one to still be running on Friday evening.
+
+What surprised me more was that two days in, they were still making progress. Claude had found a bug in my video
+app that could change the narrator’s voice when you went back to work on an old episode. Codex was fixing it.
+
+They first needed my input 55 hours and 51 minutes into the run.
+
+## What I wanted to build
+
+I’m building piirax. You give it a question and it makes a short animated video in English and Vietnamese. I wanted
+people who already pay for ChatGPT to be able to use Codex to write the script without having to install Claude Code
+as well.
+
+If you use Codex for work, you probably have your own tools set up. I didn’t want the scriptwriter to have access to
+those tools. So I put a rule in the spec. If we couldn’t verify which tools a particular build of Codex had access to,
+we’d leave the Codex writer disabled in piirax.
+
+I ran this with ai-whisper, a tool I built to let two coding agents work together. Claude reviewed the spec and the
+plan before Codex started implementing it. During code review, Claude had to show where the code handled each
+requirement and which test would catch a regression. It could send bugs straight back to Codex.
+
+On a big change like this, I usually have to step in along the way.
+
+<WhisperReviewLoop />
+
+## Two pauses on Wednesday night
+
+I started the run at 13:33 on December 16 (Vietnam time). At 21:58, ai-whisper paused because it thought Codex had
+hit a usage limit. It waited 15 minutes and resumed. About 18 seconds later, it paused again.
+
+I think both were false alarms. I could trace the second one back to a review comment.
+
+Claude had quoted a test string from piirax's own usage-limit code in a review comment. The reset time in that
+example was in the year 2100. ai-whisper's limit detection took the quote for a real limit and paused the workflow.
+
+It waited another 15 minutes and got back to work.
+
+## How could changing the scriptwriter change the narrator’s voice?
+
+By 18:02 on Friday, December 18, Codex had finished the implementation. All 17,632 unit tests passed, along with
+138 Electron tests for the affected parts of the app and 109 tests that drove the actual app window.
+
+Then Claude reviewed the whole branch.
+
+Older versions of piirax didn’t save the settings for each episode. When you upgrade one of those episodes, piirax
+checks the existing recordings to figure out which voice you used. It only does that if the settings file is missing.
+
+The new code needed to remember which scriptwriter you picked. The first time you asked Codex to write a script,
+it created the settings file with your current defaults, including the narrator’s voice.
+
+So if you’d changed your default voice since making the episode, the upgrade would skip the recordings and use the
+new voice. None of the tests had tried writing a script for an old episode.
+
+Codex changed the writer to ask you to upgrade the episode first. It also fixed a case where that change prevented
+the upgrade itself.
+
+The regression test checks that you get the right error, that the settings file still doesn’t exist and that the
+writer hasn’t called the model. We could show you the right error after creating the file and still have the same bug.
+
+Claude also found that if you interrupted sign-in, you couldn’t try again. Codex fixed that too. Claude verified
+both fixes and the tests passed.
+
+## Why the workflow stopped
+
+At 21:24 on Friday, Claude asked for my input. The agents still needed my authorization to test sign-in and a build
+of Codex that passed the tool check.
+
+I was working on another project and only got back to this one about 20 hours later. I resumed the run at 17:48
+on Saturday.
+
+The version of Codex on my Mac (0.177.4) offered the model a tool called `request_user_input` on every request.
+It wasn’t on my list, and we couldn’t find a supported way to turn it off. I upgraded to 0.179.0. It was still there.
+
+Could Codex actually stop in the middle of writing a script and ask me a question?
+
+We ran the real piirax adapter against a fake model on my Mac, with dummy credentials. We had the model call the
+tool. No dialog opened. The tool returned `request_user_input is unavailable in Default mode` and the writer carried on.
+
+I allowed that one exception for the exact Mac build of 0.179.0 we tested. Any other build stayed unsupported.
+
+Claude could send the narrator bug straight back to Codex. Changing the list of tools I’d allowed was my call.
+That’s where I’d want the workflow to stop again.
+
+The workflow recorded final approval at 01:00 on Sunday, December 20. The checks were offline, though. I still
+have to sign in with my own account and make a video in both languages with Codex as the only writer.
+
+## Why did this run need so little from me?
+
+I’d been working on my own skills for shaping specs and writing plans to replace the ones I used from the
+Superpowers plugin. I wonder if that made a difference.
+
+One thing I’d like to check is what the agents needed from me on previous runs. How often did they stop to ask
+something I could have answered when I wrote the spec or the plan?

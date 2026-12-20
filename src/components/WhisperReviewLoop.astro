@@ -1,0 +1,134 @@
+---
+import ArticleFigure from "./ArticleFigure.astro";
+
+const steps = [
+	["Claude", "Review the spec"],
+	["Codex", "Implement changes"],
+	["Claude", "Review the code"],
+	["Vu", "Decide what to allow"],
+];
+---
+
+<ArticleFigure
+	kind="diagram"
+	label="ai-whisper review loop"
+	caption="The review loop for the Codex integration in piirax."
+>
+	<div
+		class="review-loop"
+		role="img"
+		aria-label="Claude reviews the spec. Codex implements the changes. Claude reviews the code and sends bugs back to Codex for fixes. Vu decides which tools to allow."
+	>
+		{
+			[false, true].map((vertical) => (
+				<svg
+					class={vertical ? "vertical" : "horizontal"}
+					viewBox={vertical ? "23 0 282 490" : "0 0 946 247"}
+					aria-hidden="true"
+					text-anchor="middle"
+				>
+					{vertical ? (
+						<g>
+							<path d="M128 107v36m-5-6 5 6 5-6 M128 226v36m-5-6 5 6 5-6" />
+							<path class="handoff" d="M128 345v36m-5-6 5 6 5-6" />
+							<path d="M220 305h54q12 0 12-12v-95q0-12-12-12h-51m6-5-6 5 6 5" />
+							<text x="253" y="239">
+								Fix
+							</text>
+							<text x="253" y="257">
+								issues
+							</text>
+						</g>
+					) : (
+						<g>
+							<path d="M216 162h47m-6-5 6 5-6 5 M448 162h47m-6-5 6 5-6 5" />
+							<path class="handoff" d="M680 162h47m-6-5 6 5-6 5" />
+							<path d="M589 121V85q0-14-14-14H371q-14 0-14 14v34m-5-6 5 6 5-6" />
+							<text x="473" y="54">
+								Send issues back for a fix
+							</text>
+						</g>
+					)}
+					{steps.map(([name, job], i) => (
+						<g
+							transform={
+								vertical
+									? `translate(128 ${67 + 119 * i})`
+									: `translate(${125 + 232 * i} 162)`
+							}
+						>
+							<rect
+								class:list={{ owner: name === "Vu" }}
+								x="-91"
+								y="-40"
+								width="182"
+								height="80"
+								rx="12"
+							/>
+							<text class="name" y="-5">
+								{name}
+							</text>
+							<text y="19">{job}</text>
+						</g>
+					))}
+				</svg>
+			))
+		}
+	</div>
+</ArticleFigure>
+
+<style>
+	:global(dialog[data-figure-zoom]):has(.review-loop) {
+		width: min(1280px, 100% - 24px);
+		transform: none;
+	}
+	/* The SVG scales to fit, so the shared diagram's 1100px minimum would hide the last step. */
+	:global([data-figure-still]):has(> .review-loop) {
+		min-width: 0 !important;
+	}
+	.review-loop svg.vertical {
+		display: none;
+		max-width: min(86%, 327px);
+		margin-inline: auto;
+	}
+	:global(dialog) .review-loop svg.vertical {
+		max-width: 460px;
+	}
+	@media (max-width: 800px) {
+		.review-loop svg.vertical {
+			display: block;
+		}
+		.review-loop svg.horizontal {
+			display: none;
+		}
+	}
+	text {
+		fill: var(--fg-dim);
+		font-size: 15px;
+		letter-spacing: -0.01em;
+	}
+	.name {
+		fill: var(--fg);
+		font-size: 19px;
+		font-weight: 540;
+		letter-spacing: -0.03em;
+	}
+	rect {
+		fill: #222225;
+		stroke: #414148;
+	}
+	.owner {
+		fill: #32191d;
+		stroke: #943636;
+	}
+	path {
+		fill: none;
+		stroke: #8e8e99;
+		stroke-width: 1.6;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.handoff {
+		stroke: #c06a6a;
+	}
+</style>
