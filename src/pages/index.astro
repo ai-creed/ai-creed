@@ -1,115 +1,83 @@
 ---
-import Base from "~/layouts/Base.astro";
-import LandingHeader from "~/components/LandingHeader.astro";
-import LandingFooter from "~/components/LandingFooter.astro";
-import Hero14all from "~/components/Hero14all.astro";
-import HowItWorks from "~/components/HowItWorks.astro";
-import HomeFeatures from "~/components/HomeFeatures.astro";
-import LoopExtends from "~/components/LoopExtends.astro";
-import AutonomousLoop from "~/components/AutonomousLoop.astro";
-import RecentlyShipped from "~/components/RecentlyShipped.astro";
-import Creed from "~/components/Creed.astro";
-import EngineRoom from "~/components/EngineRoom.astro";
-import PhingooSiteLink from "~/components/PhingooSiteLink.astro";
+import Portfolio from "~/layouts/Portfolio.astro";
+import { FOUNDER_EMAIL } from "~/consts";
 import { getFlagships } from "~/lib/flagships";
 
-// getFlagships() returns exactly the three flagships sorted by rank.
-const [ai14all, xavier, samantha] = await getFlagships();
+await getFlagships();
+const intro =
+	"I’m Vu, a software engineer in Vietnam. After more than 12 years of writing code, I’m still happiest making someone’s work a little easier.";
 ---
 
-<Base
-	title="ai-creed — your coding agents, under your command"
-	description="a local-first system for supervising coding agents—from desktop control to mobile presence and ambient voice."
-	ogImage="/og-home.png"
-	wide
->
-	<LandingHeader slot="header" />
+<Portfolio title="Vu Phan · ai-creed" description={intro} hasWriting={false}>
+	<section class="portfolio-intro" aria-labelledby="intro-heading">
+		<div>
+			<span class="portfolio-label">Vu Phan &nbsp; / &nbsp; Founder of ai-creed</span>
+			<h1 id="intro-heading">
+				I build tools for<br />
+				people who<br />
+				work with <em class="portfolio-emphasis">AI.</em>
+			</h1>
+			<p class="portfolio-lede">{intro}</p>
+			<div class="portfolio-actions">
+				<a class="portfolio-primary" href="#work"
+					>See my work <span aria-hidden="true">↓</span></a
+				>
+				<a class="portfolio-under" href="#about">About me</a>
+			</div>
+		</div>
+		<figure class="portfolio-photo">
+			<picture>
+				<source
+					media="(max-width: 720px)"
+					srcset="/portfolio/vu-small.webp"
+					width="480"
+					height="424"
+				/>
+				<img src="/portfolio/vu.webp" alt="Vu Phan" width="900" height="954" />
+			</picture>
+		</figure>
+	</section>
 
-	<Hero14all flagship={ai14all} />
-	<HowItWorks />
-	<HomeFeatures />
-	<LoopExtends xavier={xavier} samantha={samantha} />
-
-	<AutonomousLoop />
-	<RecentlyShipped />
-	<Creed />
-	<EngineRoom />
-
-	<section class="closing container">
-		<h2 class="display">run your agents in Phingoo. stay for the loop we're building.</h2>
-		<div class="ctas">
-			<span class="cta-desktop">
-				<PhingooSiteLink variant="button" label="download Phingoo" />
-			</span>
-			<a class="btn primary cta-mobile" href="https://phingoo.app/#download">get Phingoo</a>
-			<a class="btn ghost" href="https://github.com/ai-creed">community — github</a>
+	<section id="work" class="portfolio-stripe" aria-labelledby="work-heading">
+		<span id="products"></span>
+		<div class="portfolio-work-heading">
+			<h2 id="work-heading">Selected work</h2>
+			<span>Software by ai-creed</span>
 		</div>
 	</section>
 
-	<LandingFooter slot="footer" />
-</Base>
-
-<style>
-	.closing {
-		padding: var(--s-12) var(--s-4);
-		text-align: center;
-	}
-	.display {
-		font-family: var(--font-display);
-		font-weight: 600;
-		font-size: clamp(24px, 3.4vw, 34px);
-		line-height: 1.15;
-		max-width: 26ch;
-		margin: 0 auto;
-		text-wrap: balance;
-	}
-	.ctas {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--s-3);
-		justify-content: center;
-		margin-top: var(--s-6);
-	}
-	.btn {
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		padding: var(--s-3) var(--s-4);
-		font-size: var(--fs-sm);
-		font-weight: 600;
-	}
-	.btn.primary {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: var(--on-accent);
-	}
-	.btn.primary:hover {
-		background: var(--fg);
-		border-color: var(--fg);
-		color: var(--bg);
-	}
-	.btn.ghost {
-		color: var(--fg);
-	}
-	.btn.ghost:hover {
-		border-color: var(--accent);
-		color: var(--accent);
-	}
-	.cta-desktop {
-		display: contents;
-	}
-	.cta-mobile {
-		display: none;
-	}
-	@media (max-width: 899px) {
-		.cta-desktop {
-			display: none;
-		}
-		.cta-mobile {
-			display: inline-block;
-		}
-		.btn {
-			flex: 1;
-			text-align: center;
-		}
-	}
-</style>
+	<section id="about" class="portfolio-stripe portfolio-about" aria-labelledby="about-heading">
+		<div>
+			<h2 id="about-heading">About me</h2>
+			<div class="portfolio-identity">
+				<img src="/portfolio/vu-small.webp" alt="" width="50" height="50" loading="lazy" />
+				<div>
+					<strong>Vu Phan</strong>
+					<small>Software engineer and founder of ai-creed, Vietnam.</small>
+				</div>
+			</div>
+		</div>
+		<div class="portfolio-story">
+			<p>
+				I wanted to build something cool, so I started with a few tools I could use in my
+				day job at Favro.
+			</p>
+			<p>
+				Then I figured if they made my work easier, they’d probably help other developers
+				too.
+			</p>
+			<p>
+				The name ai-creed was inspired by my favorite game, <i>Assassin’s Creed</i>. I guess
+				helping people do their work better with AI is a creed of my own, too.
+			</p>
+			<div class="portfolio-links">
+				<a class="portfolio-under" href="https://github.com/vuphanse"
+					>GitHub <span aria-hidden="true">↗</span></a
+				>
+				<a class="portfolio-under" href={`mailto:${FOUNDER_EMAIL}`}
+					>Email me <span aria-hidden="true">↗</span></a
+				>
+			</div>
+		</div>
+	</section>
+</Portfolio>

@@ -6,6 +6,8 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { chromium } from "playwright";
+import { legacySnapshot, serve, visible } from "./portfolio-browser.mjs";
 import { buildCase, withTestRoot } from "./portfolio-fixtures.mjs";
 
 const instant = "2026-12-20T12:00:00Z";
@@ -235,7 +237,286 @@ async function assets() {
 	}
 }
 
-const groups = { policy, collection, assets };
+const intro =
+	"I’m Vu, a software engineer in Vietnam. After more than 12 years of writing code, I’m still happiest making someone’s work a little easier.";
+const about = [
+	"I wanted to build something cool, so I started with a few tools I could use in my day job at Favro.",
+	"Then I figured if they made my work easier, they’d probably help other developers too.",
+	"The name ai-creed was inspired by my favorite game, Assassin’s Creed. I guess helping people do their work better with AI is a creed of my own, too.",
+];
+
+let browser;
+let emptyBuild;
+
+async function withBuiltSite(run) {
+	const built = (emptyBuild ??= await buildCase({}, instant));
+	await withBrowserSite(built, run);
+}
+
+async function withBrowserSite(built, run) {
+	eq(built.status, 0, built.log);
+	browser ??= await chromium.launch();
+	const site = await serve(built.dist);
+	try {
+		await run(site.origin, built.dist);
+	} finally {
+		await site.close();
+	}
+}
+
+async function jump(page, link, id, target = `#${id}`) {
+	ok(await link.evaluate(visible), `Link to #${id} should be visible`);
+	await link.click();
+	await page.waitForURL((url) => url.hash === `#${id}`);
+	ok(await page.locator(target).evaluate(visible), `Target ${target} should render`);
+	await page.waitForFunction((selector) => {
+		const { top, bottom } = document.querySelector(selector).getBoundingClientRect();
+		return bottom > 0 && top < innerHeight;
+	}, target);
+}
+
+async function shell() {
+	await withBuiltSite(async (origin, dist) => {
+		const pageTitle = "Vu Phan · ai-creed";
+		const canonical = "https://ai-creed.dev/";
+		const socialImage = canonical + "og-home.png";
+		const { width, height } = await sharp(join(dist, "og-home.png")).metadata();
+		eq([width, height], [1200, 630]);
+		for (const width of [390, 1440]) {
+			const page = await browser.newPage({
+				viewport: { width, height: 844 },
+				reducedMotion: "reduce",
+			});
+			try {
+				await page.goto(origin);
+				eq(
+					[
+						await page.title(),
+						await page.locator('meta[name="description"]').getAttribute("content"),
+					],
+					[pageTitle, intro],
+				);
+				eq(await page.locator('link[rel="canonical"]').getAttribute("href"), canonical);
+				for (const [selector, expected] of [
+					['meta[property="og:title"]', pageTitle],
+					['meta[property="og:description"]', intro],
+					['meta[property="og:url"]', canonical],
+					['meta[property="og:image"]', socialImage],
+					['meta[name="twitter:image"]', socialImage],
+				])
+					eq(await page.locator(selector).getAttribute("content"), expected, selector);
+				const skip = page.locator(".skip-link");
+				eq(
+					[
+						await page.getByRole("main").count(),
+						await skip.getAttribute("href"),
+						await page
+							.getByRole("banner")
+							.getByRole("link", { name: "ai-creed" })
+							.getAttribute("href"),
+					],
+					[1, "#main", "/"],
+				);
+				await page.keyboard.press("Tab");
+				ok(await skip.evaluate((el) => el === document.activeElement));
+				await page.keyboard.press("Enter");
+				eq(new URL(page.url()).hash, "#main");
+				eq(
+					(await page.locator(".portfolio-label").innerText()).replace(/\s+/g, " "),
+					"Vu Phan / Founder of ai-creed",
+				);
+				eq(
+					(await page.getByRole("heading", { level: 1 }).innerText()).replace(
+						/\s+/g,
+						" ",
+					),
+					"I build tools for people who work with AI.",
+				);
+				eq(await page.locator(".portfolio-lede").innerText(), intro);
+				eq(await page.locator("#about p").allInnerTexts(), about);
+				eq((await page.locator("body").innerText()).match(/Assassin’s Creed/g)?.length, 1);
+				eq(
+					await page.locator("#about .portfolio-identity").innerText(),
+					"Vu Phan\nSoftware engineer and founder of ai-creed, Vietnam.",
+				);
+				for (const [selector, src, size] of [
+					[
+						".portfolio-photo img",
+						width > 720 ? "vu.webp" : "vu-small.webp",
+						width > 720 ? [900, 954] : [480, 424],
+					],
+					["#about img", "vu-small.webp", [480, 424]],
+				]) {
+					const image = page.locator(selector);
+					await image.scrollIntoViewIfNeeded();
+					const [url, dimensions] = await image.evaluate(async (el) => {
+						await el.decode();
+						return [
+							new URL(el.currentSrc).pathname,
+							[el.naturalWidth, el.naturalHeight],
+						];
+					});
+					eq([url, dimensions], [`/portfolio/${src}`, size]);
+				}
+				const nav = page.getByRole("navigation", { name: "Main" });
+				eq(
+					await nav
+						.locator('a[href^="/"]')
+						.evaluateAll((links) => links.map((el) => el.getAttribute("href"))),
+					["/#work", "/#about"],
+				);
+				for (const [label, id] of [
+					["Work", "work"],
+					["About", "about"],
+				]) {
+					await page.goto(origin);
+					await jump(page, nav.getByRole("link", { name: label, exact: true }), id);
+				}
+				for (const [label, id] of [
+					["See my work", "work"],
+					["About me", "about"],
+				]) {
+					await page.goto(origin);
+					await jump(page, page.getByRole("link", { name: label, exact: true }), id);
+				}
+				const hello = nav.locator('a[href^="mailto:"]');
+				eq(await hello.evaluate(visible), width > 720);
+				ok((await hello.textContent()).includes("Say hello"));
+				eq(await hello.getAttribute("href"), "mailto:hello@ai-creed.dev");
+				eq(
+					await page.getByRole("link", { name: /Email me/ }).getAttribute("href"),
+					"mailto:vu.phan@ai-creed.dev",
+				);
+				eq(
+					await page.getByRole("link", { name: /GitHub/ }).getAttribute("href"),
+					"https://github.com/vuphanse",
+				);
+				ok(
+					await page.locator(".portfolio-story .portfolio-links").evaluate((el) => {
+						const links = el.querySelectorAll("a");
+						const { left, right } = el.getBoundingClientRect();
+						return (
+							links[0].getBoundingClientRect().left === left &&
+							links[1].getBoundingClientRect().right === right
+						);
+					}),
+					"About links should reach both edges of the prose column",
+				);
+				const footer = page.getByRole("contentinfo");
+				ok(
+					(await footer.innerText())
+						.replace(/\s+/g, " ")
+						.includes(`© ${new Date().getUTCFullYear()} AI-CREED LTD / VIETNAM`),
+				);
+				eq(
+					await footer
+						.getByRole("link", { name: "hello@ai-creed.dev" })
+						.getAttribute("href"),
+					"mailto:hello@ai-creed.dev",
+				);
+				await jump(page, footer.getByRole("link", { name: /Back to top/ }), "top");
+			} finally {
+				await page.close();
+			}
+		}
+	});
+	const fixture = await buildCase(
+		{
+			"src/pages/portfolio-shell-fixture.astro": `---
+import Portfolio from "~/layouts/Portfolio.astro";
+---
+<Portfolio title="Fixture · Vu Phan" description="Fixture excerpt" hasWriting={true}>
+	<h1>Fixture article</h1>
+</Portfolio>`,
+		},
+		instant,
+	);
+	await withBrowserSite(fixture, async (origin) => {
+		const page = await browser.newPage({ viewport: { width: 320, height: 740 } });
+		const route = "/portfolio-shell-fixture/";
+		try {
+			await page.goto(origin + route);
+			eq(await page.title(), "Fixture · Vu Phan");
+			const nav = page.getByRole("navigation", { name: "Main" });
+			const links = await nav.getByRole("link").all();
+			eq(await Promise.all(links.map((link) => link.getAttribute("href"))), [
+				"/#work",
+				"/#writing",
+				"/#about",
+			]);
+			for (const link of links) {
+				ok(await link.evaluate(visible));
+				const box = await link.boundingBox();
+				ok(box.x >= 0 && box.x + box.width <= 320 && box.width >= 44 && box.height >= 44);
+			}
+			ok(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth));
+			await jump(page, page.getByRole("link", { name: /Back to top/ }), "top");
+			eq(new URL(page.url()).pathname, route);
+		} finally {
+			await page.close();
+		}
+	});
+}
+
+// Pre-portfolio build. Hash the normalized title, visible text, hrefs and install
+// blocks to keep the complete legacy content baseline compact.
+const legacyDigests = {
+	"/bio/": "7c50673543cfe8ce834f81d15ad33574c71f382b33810b8cdbc076134e1caf09",
+	"/404.html": "aa895e0051fd03546a68748b6b297a71e902ddabe49fb0832d5f746c5a11d1fc",
+	"/projects/ai-cortex/": "57cc2f53d8fe617731f5a0e32b0ab2c08e4312d9749289ad02c335b96cfcd667",
+	"/projects/ai-ezio/": "7c5337404b70542c0408a044b45c37466a8c8a3e4b942d69ac05c4e2ca5f368b",
+	"/projects/ai-pref-nsync/": "403bb3d9fd1c1ba6d6fd5e05bffc6c4b4ab16dc1609059735d4c8167bfbcf764",
+	"/projects/ai-samantha/": "a6ab787fbb396c3b350989f90c5f035fec3fcc0f95a8e4f06b16dad28c910d5d",
+	"/projects/ai-whisper/": "47251dbf63a30ecd8cfe71dad6e48fd4556a4ecc51acde2b418d8bfe61861961",
+	"/projects/ai-xavier/": "5b08251107b8e2d5db8c7bfcd0bb349b3b4b51f5a2b68bb5ea77bd94bab8ad03",
+	"/projects/phingoo/": "09542baf1f7cd354b8087d05f269affd3272ad8cf3ba9bc9c2986209e0d4a9c4",
+};
+
+async function legacy() {
+	await withBuiltSite(async (origin, dist) => {
+		eq((await readdir(join(dist, "projects"))).filter((name) => name !== "ai-14all").sort(), [
+			"ai-cortex",
+			"ai-ezio",
+			"ai-pref-nsync",
+			"ai-samantha",
+			"ai-whisper",
+			"ai-xavier",
+			"phingoo",
+		]);
+		const page = await browser.newPage({ reducedMotion: "reduce" });
+		try {
+			for (const [route, digest] of Object.entries(legacyDigests)) {
+				eq((await page.goto(origin + route)).ok(), true, route);
+				eq(await page.locator(".portfolio-header").count(), 0, route);
+				eq(
+					hash("sha256", JSON.stringify(await page.evaluate(legacySnapshot))),
+					digest,
+					route,
+				);
+			}
+			await page.goto(origin + "/projects/ai-14all/");
+			await page.waitForURL((url) => url.pathname.replace(/\/$/, "") === "/projects/phingoo");
+			for (const area of ["header", "main"]) {
+				await page.goto(origin + "/projects/phingoo/");
+				await jump(
+					page,
+					page.locator(`${area} a[href="/#products"]`),
+					"products",
+					"#work h2",
+				);
+				eq(await page.locator("#work h2").innerText(), "Selected work");
+			}
+		} finally {
+			await page.close();
+		}
+	});
+	const file = "src/content/projects/phingoo.mdx";
+	const original = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+	const bad = await buildCase({ [file]: original.replace("rank: 1", "rank: 2") }, instant);
+	ok(bad.status !== 0 && bad.log.includes("flagship contract"), bad.log);
+}
+
+const groups = { policy, collection, assets, shell, legacy };
 const names = process.argv.slice(2);
 await withTestRoot(async (root) => {
 	if (names[0] === "--force-failure") {
@@ -253,4 +534,5 @@ await withTestRoot(async (root) => {
 			process.exitCode = 1;
 		}
 	}
+	await browser?.close();
 });

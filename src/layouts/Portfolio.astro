@@ -1,0 +1,43 @@
+---
+import "~/styles/portfolio.css";
+import Base from "~/layouts/Base.astro";
+import { SITE_CONTACT_EMAIL } from "~/consts";
+
+interface Props {
+	title: string;
+	description: string;
+	hasWriting: boolean;
+}
+
+const { title, description, hasWriting } = Astro.props;
+const contact = `mailto:${SITE_CONTACT_EMAIL}`;
+const year = new Date().getUTCFullYear();
+---
+
+<Base {title} {description} ogImage="/og-home.png">
+	<header slot="header" id="top" class="portfolio-header portfolio-wrap">
+		<a class="portfolio-brand" href="/">
+			<span class="portfolio-mark"
+				><img src="/portfolio/mark.png" alt="" width="26" height="26" /></span
+			>
+			ai-creed
+		</a>
+		<nav aria-label="Main">
+			<a href="/#work">Work</a>
+			{hasWriting && <a href="/#writing">Writing</a>}
+			<a href="/#about">About</a>
+			<a class="portfolio-hello" href={contact}>Say hello <span aria-hidden="true">↗</span></a
+			>
+		</nav>
+	</header>
+	<div class="portfolio-wrap">
+		<slot />
+	</div>
+	<footer slot="footer" class="portfolio-footer portfolio-wrap">
+		<small>© {year} AI-CREED Ltd &nbsp; / &nbsp; Vietnam</small>
+		<div class="portfolio-links">
+			<a href={contact}>{SITE_CONTACT_EMAIL} <span aria-hidden="true">↗</span></a>
+			<a href="#top">Back to top <span aria-hidden="true">↑</span></a>
+		</div>
+	</footer>
+</Base>
