@@ -1214,6 +1214,7 @@ async function budget() {
 	}
 
 	const contract = /exactly one empty <script> with src="\/piirax-player\.js"/;
+	const failures = [];
 	for (const [name, markup, files, diagnostic] of [
 		["absent tag", "", assets, contract],
 		["script in template only", `<template>${playerTag}</template>`, assets, contract],
@@ -1243,6 +1244,24 @@ async function budget() {
 			/external automatically fetched resources are forbidden: https:\/\/example\.com\/image\.png/,
 		],
 		[
+			"external fallback image",
+			`${playerTag}<noscript><img src="https://example.com/image.png"></noscript>`,
+			assets,
+			/external automatically fetched resources are forbidden: https:\/\/example\.com\/image\.png/,
+		],
+		[
+			"missing fallback image",
+			`${playerTag}<noscript><img src=/fallback-missing.png></noscript>`,
+			assets,
+			/referenced but missing from dist: \/fallback-missing\.png/,
+		],
+		[
+			"external document base",
+			`<base href="https://example.com/">${playerTag}`,
+			assets,
+			/external document base.*https:\/\/example\.com\//,
+		],
+		[
 			"missing image",
 			`${playerTag}<img src=/image.png>`,
 			assets,
@@ -1268,9 +1287,9 @@ async function budget() {
 		],
 	]) {
 		const { status, stderr } = await runBudget(markup, files);
-		eq(status, 1, name);
-		match(stderr, diagnostic, name);
+		if (status !== 1 || !diagnostic.test(stderr)) failures.push({ name, status, stderr });
 	}
+	eq(failures, []);
 
 	const retainedAssets = {
 		...assets,
@@ -1278,6 +1297,7 @@ async function budget() {
 		"css/nested.css": '.example { background: url("../background.png"); }',
 		"background.png": "Background",
 		"fallback.png": "Fallback",
+		"fallback/portrait.png": "No-script portrait",
 		"small.png": "Small",
 		"large.png": randomBytes(1024),
 		"poster.png": "Poster",
@@ -1286,11 +1306,12 @@ async function budget() {
 		"icon.png": "Linked icon",
 		"unused.webm": "Media fetched only on demand",
 	};
-	const retainedMarkup = `${playerTag}
+	const retainedMarkup = `<base href="/fallback/">${playerTag}
 		<link href='/base.css' rel=stylesheet>
 		<link rel=preload href=/font.woff2 as=font>
 		<link rel=icon href=/icon.png>
 		<img src=/fallback.png srcset='/small.png 1x, /large.png 2x'>
+		<noscript><img src="portrait.png"></noscript>
 		<div style='background: url(/background.png)'></div>
 		<video preload=none poster=/poster.png src=/unused.webm></video>`;
 	const retained = await runBudget(retainedMarkup, retainedAssets);

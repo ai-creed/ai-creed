@@ -14,6 +14,8 @@ import { parse } from "parse5";
 
 const LIMIT = 262_144;
 const PLAYER = "/piirax-player.js";
+const DOCUMENT = "/index.html";
+const HTML = "http://www.w3.org/1999/xhtml";
 const html = readFileSync("dist/index.html", "utf8");
 const urls = new Set();
 
@@ -21,7 +23,7 @@ const external = [];
 const missing = [];
 // Classify one URL: cross-origin → forbidden; local — root-relative OR relative,
 // resolved against the referencing document/stylesheet — → counted.
-const take = (u, basePath = "/index.html") => {
+const take = (u, basePath = DOCUMENT) => {
 	if (!u) return;
 	if (/^[a-z][a-z0-9+.-]*:/i.test(u) && !/^https?:/i.test(u)) return; // data:, mailto:, …
 	if (/^(?:https?:)?\/\//i.test(u)) {
@@ -40,16 +42,21 @@ function* elements(node, inTemplate = false) {
 const scripts = [];
 const handlers = [];
 const scriptLoads = [];
-const srcsets = [];
-const cssCarriers = [];
-for (const { node, inTemplate } of elements(parse(html))) {
-	const attrs = new Map(node.attrs.map(({ name, value }) => [name, value]));
+
+const readElements = (scriptingEnabled) =>
+	Array.from(elements(parse(html, { scriptingEnabled })), ({ node, inTemplate }) => ({
+		node,
+		inTemplate,
+		attrs: new Map(node.attrs.map(({ name, value }) => [name, value])),
+	}));
+const activeElements = readElements(true);
+for (const { node, inTemplate, attrs } of activeElements) {
 	for (const name of attrs.keys()) {
 		if (name.startsWith("on")) handlers.push(`${node.tagName}[${name}]`);
 	}
 	if (node.tagName === "script") {
 		const src = attrs.get("src");
-		const active = !inTemplate && node.namespaceURI === "http://www.w3.org/1999/xhtml";
+		const active = !inTemplate && node.namespaceURI === HTML;
 		scripts.push({ src, empty: node.childNodes.length === 0, active });
 		if (src !== PLAYER && /^(?:https?:)?\/\//i.test(src?.trim())) take(src.trim());
 	}
@@ -62,21 +69,13 @@ for (const { node, inTemplate } of elements(parse(html))) {
 		) {
 			scriptLoads.push(rel);
 		}
-		if (/stylesheet|preload|icon|apple-touch-icon/i.test(rel)) take(attrs.get("href"));
 	}
-	// Include the fallback and the largest srcset candidate to upper-bound transfer.
-	if (node.tagName === "img") take(attrs.get("src"));
-	if (node.tagName === "video") take(attrs.get("poster"));
-	if (attrs.get("srcset")) srcsets.push(attrs.get("srcset"));
-	if (attrs.has("style")) cssCarriers.push(attrs.get("style"));
-	if (node.tagName === "style")
-		cssCarriers.push(node.childNodes.map((child) => child.value ?? "").join(""));
 }
 const [script] = scripts;
 const validScript = scripts.length === 1 && script.src === PLAYER && script.empty && script.active;
 if (validScript) take(script.src);
 
-for (const srcset of srcsets) {
+const scanSrcset = (srcset, basePath) => {
 	// EVERY candidate is classified — external ones are forbidden, local ones are
 	// resolved; only the LARGEST existing local candidate counts toward the total.
 	const candidates = srcset.split(",").map((c) => c.trim().split(/\s+/)[0]);
@@ -87,7 +86,7 @@ for (const srcset of srcsets) {
 			external.push(c.split(/[?#]/)[0]);
 			continue;
 		}
-		const resolved = new URL(c, "https://local/index.html").pathname;
+		const resolved = new URL(c, `https://local${basePath}`).pathname;
 		const p = `dist${resolved}`;
 		if (!existsSync(p)) {
 			missing.push(resolved);
@@ -100,7 +99,7 @@ for (const srcset of srcsets) {
 		}
 	}
 	if (best) urls.add(best);
-}
+};
 if (existsSync("dist/favicon.ico")) take("/favicon.ico");
 
 // CSS discovery covers ALL carriers — linked stylesheets, inline <style>
@@ -112,7 +111,55 @@ const scanCssText = (cssText, basePath) => {
 	for (const [, , u] of cssText.matchAll(/url\((["']?)([^)"']+)\1\)/g)) take(u, basePath);
 	for (const [, , u] of cssText.matchAll(/@import\s+(["'])([^"']+)\1/g)) take(u, basePath);
 };
-for (const cssText of cssCarriers) scanCssText(cssText, "/index.html");
+
+const externalBases = new Set();
+const scanResources = (nodes) => {
+	const href = nodes
+		.find(
+			({ node, inTemplate, attrs }) =>
+				!inTemplate &&
+				node.namespaceURI === HTML &&
+				node.tagName === "base" &&
+				attrs.has("href"),
+		)
+		?.attrs.get("href");
+	let basePath = DOCUMENT;
+	if (href !== undefined) {
+		const normalized = href.trim().replace(/[\t\n\r]/g, "");
+		const baseURL = URL.parse(normalized, `https://local${DOCUMENT}`);
+		if (
+			baseURL &&
+			(baseURL.origin !== "https://local" ||
+				URL.canParse(normalized) ||
+				/^[\\/]{2}/.test(normalized))
+		) {
+			externalBases.add(href);
+		} else if (baseURL) {
+			basePath = baseURL.pathname;
+		}
+	}
+	for (const { node, attrs } of nodes) {
+		if (
+			node.tagName === "link" &&
+			/stylesheet|preload|icon|apple-touch-icon/i.test(attrs.get("rel"))
+		) {
+			take(attrs.get("href"), basePath);
+		}
+		// Include both the fallback and the largest srcset candidate to upper-bound transfer.
+		if (node.tagName === "img") take(attrs.get("src"), basePath);
+		if (node.tagName === "video") take(attrs.get("poster"), basePath);
+		if (attrs.get("srcset")) scanSrcset(attrs.get("srcset"), basePath);
+		if (attrs.has("style")) scanCssText(attrs.get("style"), basePath);
+		if (node.tagName === "style") {
+			scanCssText(node.childNodes.map((child) => child.value ?? "").join(""), basePath);
+		}
+	}
+};
+scanResources(activeElements);
+// The browser only exposes noscript fallback resources with scripting disabled.
+if (activeElements.some(({ node }) => node.tagName === "noscript"))
+	scanResources(readElements(false));
+
 const cssQueue = [...urls].filter((u) => u.endsWith(".css"));
 const cssSeen = new Set(cssQueue);
 while (cssQueue.length) {
@@ -145,6 +192,12 @@ for (const [u, size] of rows.sort((a, b) => b[1] - a[1])) {
 	console.log(`${String(size).padStart(8)}  ${u}`);
 }
 console.log(`${String(total).padStart(8)}  TOTAL (limit ${LIMIT})`);
+if (externalBases.size) {
+	console.error(
+		`check:budget FAILED — external document bases are forbidden: ${[...externalBases].join(", ")}`,
+	);
+	process.exit(1);
+}
 if (external.length) {
 	console.error(
 		`check:budget FAILED — external automatically fetched resources are forbidden: ${[...new Set(external)].join(", ")}`,
@@ -170,7 +223,9 @@ if (scriptLoads.length) {
 	process.exit(1);
 }
 if (missing.length) {
-	console.error(`check:budget FAILED — referenced but missing from dist: ${missing.join(", ")}`);
+	console.error(
+		`check:budget FAILED — referenced but missing from dist: ${[...new Set(missing)].join(", ")}`,
+	);
 	process.exit(1);
 }
 if (total > LIMIT) {
