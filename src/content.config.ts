@@ -1,6 +1,7 @@
 import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
+import { writingLoader } from "./lib/writing-loader";
 
 const cta = z.object({
 	label: z.string(),
@@ -68,4 +69,16 @@ const projects = defineCollection({
 			}),
 });
 
-export const collections = { projects };
+const writing = defineCollection({
+	loader: writingLoader(() => new Date().toISOString()),
+	schema: z.object({
+		slug: z.string(),
+		title: z.string(),
+		excerpt: z.string(),
+		published: z.literal(true),
+		publishedAt: z.string(),
+		emphasis: z.string().optional(),
+	}),
+});
+
+export const collections = { projects, writing };

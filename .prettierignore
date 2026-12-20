@@ -1,5 +1,7 @@
 dist/
 .astro/
+.ai-whisper/plan-execution/
+.lighthouseci/
 node_modules/
 public/
 *.min.*
