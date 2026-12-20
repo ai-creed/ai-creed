@@ -1,6 +1,70 @@
+import { ok } from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { chromium } from "playwright";
+
+export const viewports = [
+	{ width: 1440, height: 900 },
+	{ width: 390, height: 844 },
+];
+
+export function isCli(url) {
+	return process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === url;
+}
+
+export async function writingSlugs(dist) {
+	const folders = await readdir(join(dist, "writing"), { withFileTypes: true }).catch((error) => {
+		if (error.code !== "ENOENT") throw error;
+		return [];
+	});
+	const slugs = await Promise.all(
+		folders
+			.filter((entry) => entry.isDirectory())
+			.map(async ({ name }) => {
+				const index = await stat(join(dist, "writing", name, "index.html")).catch(
+					(error) => {
+						if (error.code !== "ENOENT") throw error;
+						return null;
+					},
+				);
+				return index?.isFile() ? name : null;
+			}),
+	);
+	return slugs.filter(Boolean);
+}
+
+export async function withGuardBrowser(dist, run) {
+	const site = await serve(dist);
+	try {
+		const browser = await chromium.launch();
+		try {
+			await run(browser, site.origin);
+		} finally {
+			await browser.close();
+		}
+	} finally {
+		await site.close();
+	}
+}
+
+export async function loadPage(page, url) {
+	const response = await page.goto(url, { waitUntil: "networkidle" });
+	ok(response?.ok(), `Could not load ${new URL(url).pathname}: ${response?.status()}`);
+}
+
+export const normalizeText = (text) => text.replace(/\s+/g, " ").trim();
+
+export async function visibleLinks(scope) {
+	const links = [];
+	for (const link of await scope.locator("a[href]").all()) {
+		if (!(await link.evaluate(visible))) continue;
+		const text = normalizeText(await link.innerText());
+		links.push([text.replace(/\s*[↗↑↓]$/, ""), await link.getAttribute("href")]);
+	}
+	return links;
+}
 
 const MIME = {
 	".html": "text/html",
@@ -72,6 +136,12 @@ export function visible(el) {
 	}
 	for (let node = el; node; node = node.parentElement) {
 		if (Number(getComputedStyle(node).opacity) === 0) return false;
+		if (
+			node !== el &&
+			node.matches("details:not([open])") &&
+			!node.querySelector(":scope > summary")?.contains(el)
+		)
+			return false;
 	}
 	return true;
 }

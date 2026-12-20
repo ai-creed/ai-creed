@@ -1,167 +1,308 @@
-// Accessibility, 44×44 interactive-target, and pre-interaction media guard
-// (spec §9/§10). Run after `pnpm build`.
-import { createServer } from "node:http";
-import { readFileSync, existsSync, statSync } from "node:fs";
-import { join, extname } from "node:path";
-import { chromium } from "playwright";
+import { deepEqual as eq, ok } from "node:assert/strict";
+import { createRequire } from "node:module";
+import {
+	isCli,
+	loadPage,
+	normalizeText,
+	viewports,
+	visible,
+	visibleLinks,
+	withGuardBrowser,
+	writingSlugs,
+} from "./portfolio-browser.mjs";
 
-const MIME = {
-	".html": "text/html",
-	".css": "text/css",
-	".js": "text/javascript",
-	".svg": "image/svg+xml",
-	".png": "image/png",
-	".jpg": "image/jpeg",
-	".gif": "image/gif",
-	".ico": "image/x-icon",
-	".woff2": "font/woff2",
-	".mp4": "video/mp4",
-	".txt": "text/plain",
-	".xml": "application/xml",
-};
+const legacyRoutes = ["/projects/phingoo/", "/projects/ai-xavier/", "/projects/ai-samantha/"];
+const narrowPhone = { width: 320, height: 844 };
+const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const mediaPath = /\.(mp4|webm|m4v|mov|mp3|m4a|ogg|wav|vtt)$/i;
+const targetSelector =
+	"a[href], button, summary, input, select, textarea, video[controls], audio[controls], [role=button], [role=link], [role=radio], [tabindex]:not([tabindex='-1'])";
 
-const server = createServer((req, res) => {
-	let p = join("dist", decodeURIComponent(new URL(req.url, "http://x").pathname));
-	if (existsSync(p) && statSync(p).isDirectory()) p = join(p, "index.html");
-	if (!existsSync(p)) {
-		res.writeHead(404);
-		res.end();
-		return;
-	}
-	res.writeHead(200, { "content-type": MIME[extname(p)] ?? "application/octet-stream" });
-	res.end(readFileSync(p));
-});
-await new Promise((resolve) => server.listen(0, resolve));
-const port = server.address().port;
-
-const ROUTES = ["/", "/projects/phingoo/", "/projects/ai-xavier/", "/projects/ai-samantha/"];
-const VIEWPORTS = [
-	{ width: 1440, height: 900 },
-	{ width: 390, height: 844 },
-];
-const MEDIA_RE = /\.(mp4|webm|m4v|mov|mp3|m4a|ogg|wav)(\?|$)/i;
-const axeSource = readFileSync("node_modules/axe-core/axe.min.js", "utf8");
-
-const browser = await chromium.launch();
-const errors = [];
-for (const viewport of VIEWPORTS) {
-	const page = await browser.newPage({ viewport });
-	for (const route of ROUTES) {
-		const mediaHits = [];
-		const onRequest = (req) => {
-			if (MEDIA_RE.test(req.url()) || req.resourceType() === "media")
-				mediaHits.push(req.url());
-		};
-		page.on("request", onRequest);
-		await page.goto(`http://127.0.0.1:${port}${route}`, { waitUntil: "networkidle" });
+async function loadWithoutMedia(page, origin, route) {
+	const earlyMedia = [];
+	const outsideRequests = [];
+	const onRequest = (request) => {
+		const url = new URL(request.url());
+		if (mediaPath.test(url.pathname) || request.resourceType() === "media")
+			earlyMedia.push(url.pathname);
+		if (url.origin !== origin) outsideRequests.push(url.href);
+	};
+	await page.route("**/*", (request) =>
+		new URL(request.request().url()).origin === origin ? request.continue() : request.abort(),
+	);
+	page.on("request", onRequest);
+	try {
+		await loadPage(page, origin + route);
+	} finally {
 		page.off("request", onRequest);
-		if (route === "/" && mediaHits.length) {
-			errors.push(
-				`pre-interaction media request on / @${viewport.width}: ${mediaHits.join(", ")}`,
-			);
-		}
-		await page.addScriptTag({ content: axeSource });
-		const { violations } = await page.evaluate(() =>
-			window.axe.run(document, { resultTypes: ["violations"] }),
+	}
+	eq(earlyMedia, [], `${route}: pre-interaction media`);
+	eq(outsideRequests, [], `${route}: external requests`);
+}
+
+async function scan(page, context) {
+	const seriousOrCritical = await page.evaluate(async () => {
+		const { violations } = await window.axe.run(document, { resultTypes: ["violations"] });
+		return violations
+			.filter(({ impact }) => impact === "serious" || impact === "critical")
+			.map(({ id, impact, nodes }) => ({
+				id,
+				impact,
+				targets: nodes.map(({ target }) => target),
+			}));
+	});
+	eq(seriousOrCritical, [], context);
+}
+
+async function targets(scope, context, legacy) {
+	for (const el of await scope.locator(targetSelector).all()) {
+		const kind = await el.evaluate((node) => {
+			if (node.matches("input[type=radio]") && node.labels?.length) return "radio";
+			if (node.matches("a") && node.closest("p")) return "paragraph";
+			return node.localName;
+		});
+		if (legacy && kind === "paragraph") continue;
+		const hit = kind === "radio" ? el.locator("xpath=following-sibling::label[1]") : el;
+		if (!(await hit.count()) || !(await hit.evaluate(visible))) continue;
+		const { width, height } = await hit.boundingBox();
+		const label = normalizeText(await hit.innerText());
+		ok(
+			width >= 44 && height >= 44,
+			`${context}: interactive target under 44×44 — ${label || kind} (${width}×${height})`,
 		);
-		for (const v of violations) {
-			if (v.impact === "serious" || v.impact === "critical") {
-				errors.push(
-					`${route} @${viewport.width}px: [${v.impact}] ${v.id} (${v.nodes.length} node(s))`,
-				);
-			}
-		}
-		if (viewport.width === 390) {
-			// open every <details> first so mobile-menu links are measured too
-			await page.evaluate(() => {
-				for (const d of document.querySelectorAll("details")) d.open = true;
-			});
-			const undersized = await page.evaluate(() => {
-				const bad = [];
-				const targets = document.querySelectorAll(
-					"a, button, summary, input, select, textarea, [role=button]",
-				);
-				for (const el of targets) {
-					// only LINKS inside prose paragraphs are exempt (spec §9);
-					// buttons/inputs/disclosures are checked everywhere
-					if (el.matches("a") && el.closest("p")) continue;
-					const box = el.getBoundingClientRect();
-					if (box.width === 0 || box.height === 0) continue; // hidden responsive variant
-					if (box.height < 44 || box.width < 44) {
-						const label = (el.textContent || el.tagName).trim().slice(0, 40);
-						bad.push(`${label} (${Math.round(box.width)}×${Math.round(box.height)}px)`);
-					}
-				}
-				return bad;
-			});
-			for (const target of undersized) {
-				errors.push(`${route} @390px: interactive target under 44×44px — ${target}`);
-			}
-		}
-		if (route === "/") {
-			// spec 2026-07-29 §11.2 rendered layer: download-CTA visibility.
-			const dl = await page.evaluate(() => {
-				const isVisible = (el) => {
-					const cs = getComputedStyle(el);
-					if (cs.display === "none" || cs.visibility === "hidden") return false;
-					// effective opacity: opacity composites rather than inheriting, so a
-					// transparent ANCESTOR hides the element without appearing in its own
-					// computed style — walk the chain and reject zero anywhere.
-					for (let node = el; node; node = node.parentElement) {
-						if (Number(getComputedStyle(node).opacity) === 0) return false;
-					}
-					const r = el.getBoundingClientRect();
-					return r.width > 1 && r.height > 1;
-				};
-				const links = [
-					...document.querySelectorAll(
-						'a[data-dl-origin="phingoo-site"], a[href="https://phingoo.app/#download"]',
-					),
-				].filter(isVisible);
-				// coral exclusivity (spec §11.2): no VISIBLE accent-filled anchor may
-				// exist outside the two approved forms — computed style, not classes.
-				const strayCoral = [...document.querySelectorAll("a")].filter(
-					(el) =>
-						getComputedStyle(el).backgroundColor === "rgb(255, 129, 99)" &&
-						isVisible(el) &&
-						el.getAttribute("data-dl-origin") !== "phingoo-site" &&
-						el.getAttribute("href") !== "https://phingoo.app/#download",
-				).length;
-				return {
-					total: links.length,
-					strayCoral,
-					firstViewport: links.filter((el) => {
-						const r = el.getBoundingClientRect();
-						return r.top < innerHeight && r.bottom > 0;
-					}).length,
-				};
-			});
-			if (dl.total !== 3) {
-				errors.push(
-					`/ @${viewport.width}px: expected exactly 3 visible download CTAs on the full page, got ${dl.total}`,
-				);
-			}
-			if (dl.strayCoral !== 0) {
-				errors.push(
-					`/ @${viewport.width}px: ${dl.strayCoral} visible coral-filled link(s) outside the approved download forms`,
-				);
-			}
-			if (viewport.width === 1440 && dl.firstViewport !== 2) {
-				errors.push(
-					`/ @1440px: expected exactly 2 download CTAs in the first viewport, got ${dl.firstViewport}`,
-				);
-			}
+	}
+}
+
+async function visibleFocus(el, context, radio = false) {
+	const focus = await el.evaluate((node, visual) => {
+		const ring = visual ? node.labels[0] : node;
+		const style = getComputedStyle(ring);
+		return [
+			node === document.activeElement && node.matches(":focus-visible"),
+			style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0,
+		];
+	}, radio);
+	eq(focus, [true, true], `${context}: visible keyboard focus`);
+}
+
+async function exercise(page, validate, context) {
+	for (const summary of await page.locator("details > summary").all()) {
+		if (!(await summary.evaluate(visible))) continue;
+		await summary.click();
+		eq(await summary.evaluate((el) => el.parentElement.open), true, context);
+		await validate(page, "expanded disclosure");
+		await summary.click();
+		eq(await summary.evaluate((el) => el.parentElement.open), false, context);
+		if (await summary.evaluate((el) => el.closest("details").matches(".contents"))) {
+			await page.keyboard.press("Enter");
+			await page.keyboard.press("Tab");
+			const section = page.locator(".contents a").first();
+			await visibleFocus(section, context);
+			await page.keyboard.press("Escape");
+			await visibleFocus(summary, context);
+			eq(await summary.evaluate((el) => el.parentElement.open), false, context);
 		}
 	}
-	await page.close();
+	for (const trigger of await page.locator("[data-mars-open], [data-figure-open]").all()) {
+		if (!(await trigger.evaluate(visible))) continue;
+		await trigger.focus();
+		await page.keyboard.press("Enter");
+		const dialog = page.locator("dialog[open]");
+		eq(await dialog.count(), 1, context);
+		const close = dialog.getByRole("button", { name: "Close", exact: true });
+		ok(await close.evaluate(visible), `${context}: dialog exit`);
+		await validate(dialog, "open dialog");
+		await page.keyboard.press("Shift+Tab");
+		await page.keyboard.press("Tab");
+		await visibleFocus(page.locator("dialog[open] :focus"), `${context}: dialog`);
+		await page.keyboard.press("Escape");
+		await dialog.waitFor({ state: "hidden" });
+		await trigger.and(page.locator(":focus")).waitFor({ timeout: 2000 });
+	}
 }
-await browser.close();
-server.close();
 
-if (errors.length) {
-	console.error(`check:a11y FAILED (${errors.length}):\n` + errors.join("\n"));
-	process.exit(1);
+async function stableSnapshot(page) {
+	const headings = await page.getByRole("heading").allInnerTexts();
+	const links = (await visibleLinks(page)).filter(([, href]) => !mediaPath.test(href));
+	const paragraphs = await page.locator("main p").allInnerTexts();
+	return {
+		headings: headings.map(normalizeText),
+		links,
+		paragraphs: paragraphs.map(normalizeText),
+	};
 }
-console.log(
-	`check:a11y ok — ${ROUTES.length} routes × ${VIEWPORTS.length} viewports, no serious/critical violations, 44×44 targets hold, no pre-interaction media`,
-);
+
+async function checkHeadings(page, context) {
+	const levels = await page
+		.getByRole("heading")
+		.evaluateAll((els) =>
+			els.map((el) => Number(el.getAttribute("aria-level") ?? el.tagName.slice(1))),
+		);
+	eq(levels[0], 1, `${context}: first heading must be h1`);
+	eq(levels.filter((level) => level === 1).length, 1, `${context}: unique h1`);
+	ok(
+		levels.every((level, i) => !i || level <= levels[i - 1] + 1),
+		`${context}: heading order ${levels}`,
+	);
+}
+
+async function checkReducedMotion(page, context) {
+	const motion = await page.evaluate(() => {
+		const found = [];
+		for (const el of document.querySelectorAll("*")) {
+			for (const pseudo of [null, "::before", "::after"]) {
+				const style = getComputedStyle(el, pseudo);
+				if (
+					style.scrollBehavior === "smooth" ||
+					style.animationName !== "none" ||
+					style.transitionDuration.split(",").some((duration) => parseFloat(duration) > 0)
+				)
+					found.push(el.localName + (pseudo ?? ""));
+			}
+		}
+		return found;
+	});
+	eq(motion, [], `${context}: reduced motion`);
+}
+
+async function checkNative(page, route, context) {
+	const fallback = page.locator("[data-mars-links]");
+	for (const group of await fallback.all()) {
+		eq(await visibleLinks(group), [
+			["EN", "/portfolio/mars-en.webm"],
+			["VI", "/portfolio/mars-vi.webm"],
+		]);
+	}
+	const radios = page.locator('input[type="radio"]');
+	if (await radios.count()) {
+		await radios.first().focus();
+		await page.keyboard.press("ArrowDown");
+		ok(await radios.nth(1).isChecked(), context);
+		await visibleFocus(radios.nth(1), context, true);
+	}
+	for (const summary of await page.locator("details > summary").all()) {
+		if (!(await summary.evaluate(visible))) continue;
+		await summary.focus();
+		await page.keyboard.press("Enter");
+		ok(await summary.evaluate((el) => el.parentElement.open), context);
+		if (await summary.evaluate((el) => el.closest("details").matches(".contents"))) {
+			const section = page.locator(".contents a").first();
+			const href = await section.getAttribute("href");
+			await page.keyboard.press("Tab");
+			await visibleFocus(section, context);
+			await page.keyboard.press("Enter");
+			eq(new URL(page.url()).hash, href, context);
+			const id = decodeURIComponent(href.slice(1));
+			ok(await page.locator(`[id=${JSON.stringify(id)}]`).evaluate(visible), context);
+			await summary.focus();
+		}
+		await page.keyboard.press("Enter");
+	}
+	const destination = route === "/" ? "#work" : "/#writing";
+	const link = page.locator(`main a[href="${destination}"]`).first();
+	await link.click();
+	eq(new URL(page.url()).hash, destination.split("/").at(-1));
+	ok(await page.locator(destination.split("/").at(-1)).evaluate(visible), context);
+}
+
+async function checkPortfolioAccess(browser, page, origin, route, viewport, validate, context) {
+	await checkHeadings(page, context);
+	const snapshot = await stableSnapshot(page);
+	await page.keyboard.press("Tab");
+	const skip = page.locator(".skip-link");
+	await visibleFocus(skip, context);
+	await page.keyboard.press("Enter");
+	eq(new URL(page.url()).hash, "#main");
+	await exercise(page, validate, context);
+	const reduced = await browser.newPage({ viewport, reducedMotion: "reduce" });
+	const native = await browser.newPage({ viewport, javaScriptEnabled: false });
+	try {
+		await loadWithoutMedia(reduced, origin, route);
+		await checkReducedMotion(reduced, context);
+		const contents = reduced.locator(".contents summary");
+		if ((await contents.count()) && (await contents.evaluate(visible))) await contents.click();
+		const sectionLinks = await reduced.locator("[data-section-index] a").all();
+		let destination = reduced.locator('header a[href="/#work"]');
+		for (const link of sectionLinks) {
+			if (!(await link.evaluate(visible))) continue;
+			destination = link;
+			break;
+		}
+		const hash = new URL(await destination.getAttribute("href"), origin + route).hash;
+		await destination.click();
+		eq(new URL(reduced.url()).hash, hash, `${context}: reduced-motion jump`);
+		await reduced.waitForLoadState("load");
+		const scroll = await reduced.evaluate(async () => {
+			const frame = () => new Promise((done) => requestAnimationFrame(done));
+			await document.fonts.ready;
+			await frame();
+			await frame();
+			const start = scrollY;
+			await frame();
+			await frame();
+			return [start, scrollY];
+		});
+		eq(scroll[0], scroll[1], `${context}: jump should settle without animation`);
+		await loadWithoutMedia(native, origin, route);
+		eq(await stableSnapshot(native), snapshot, `${context}: disabled-script text and links`);
+		await checkNative(native, route, context);
+	} finally {
+		await reduced.close();
+		await native.close();
+	}
+}
+
+export async function checkA11y(dist, routes) {
+	await withGuardBrowser(dist, async (browser, origin) => {
+		for (const viewport of [...viewports, narrowPhone]) {
+			for (const route of routes) {
+				const portfolio = route === "/" || route.startsWith("/writing/");
+				if (viewport === narrowPhone && !portfolio) continue;
+				const page = await browser.newPage({ viewport });
+				const context = `${route} @${viewport.width}px`;
+				try {
+					if (portfolio) await loadWithoutMedia(page, origin, route);
+					else await loadPage(page, origin + route);
+					await page.addScriptTag({ path: axePath });
+					const validate = async (scope, state) => {
+						await scan(page, `${context} ${state}`);
+						if (viewport.width <= 390) await targets(scope, context, !portfolio);
+					};
+					await validate(page, "initial state");
+					if (portfolio) {
+						await checkPortfolioAccess(
+							browser,
+							page,
+							origin,
+							route,
+							viewport,
+							validate,
+							context,
+						);
+					} else if (viewport.width === 390) {
+						await page.locator("details").evaluateAll((els) =>
+							els.forEach((el) => {
+								el.open = true;
+							}),
+						);
+						await targets(page, context, true);
+					}
+				} finally {
+					await page.close();
+				}
+			}
+		}
+	});
+}
+
+if (isCli(import.meta.url)) {
+	const routes = [
+		"/",
+		...legacyRoutes,
+		...(await writingSlugs("dist")).map((slug) => `/writing/${slug}/`),
+	];
+	await checkA11y("dist", routes);
+	console.log(
+		`check:a11y ok — ${routes.length} routes, axe at 1440px and 390px, portfolio interactions including 320px`,
+	);
+}

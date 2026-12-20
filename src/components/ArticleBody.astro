@@ -347,6 +347,16 @@ const { html, links, hasPlayer } = indexSections((await Astro.slots.render("defa
 			border-color: var(--accent);
 		}
 	}
+	@media (max-width: 720px) {
+		.prose :global(a[href]) {
+			display: inline-block;
+			min-inline-size: 44px;
+			min-block-size: 44px;
+			max-inline-size: 100%;
+			line-height: max(44px, 1.55em);
+			overflow-wrap: anywhere;
+		}
+	}
 	@media (max-width: 370px) {
 		.return-writing {
 			gap: 5px;

@@ -1,4 +1,4 @@
-import { deepEqual as eq, match, ok, throws } from "node:assert/strict";
+import { deepEqual as eq, match, ok, rejects, throws } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { hash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import sharp from "sharp";
 import { chromium } from "playwright";
-import { legacySnapshot, serve, visible } from "./portfolio-browser.mjs";
+import { legacySnapshot, serve, visible, writingSlugs } from "./portfolio-browser.mjs";
 import {
 	buildCase,
 	distFiles,
@@ -2369,6 +2369,389 @@ async function figures() {
 	});
 }
 
+const productionDist = fileURLToPath(new URL("../dist", import.meta.url));
+let guardFixtures;
+
+async function guardBuilds() {
+	if (guardFixtures) return guardFixtures;
+	const single = await buildCase(journalDocument(journal.scheduled, instant), instant);
+	const article = "src/content/writing/mixed-figures.mdx";
+	const longLink = "AnUnbrokenReferenceLabel".repeat(10);
+	const multiple = await buildCase(
+		{
+			...figureFiles,
+			[article]: figureFiles[article]
+				.replace("## Results", "## Kết quả")
+				.replace("[source notes]", `[${longLink}]`),
+		},
+		instant,
+	);
+	guardFixtures = [single, multiple];
+	for (const built of guardFixtures) eq(built.status, 0, built.log);
+	return guardFixtures;
+}
+
+async function mutateHome(dist, change, run) {
+	const path = join(dist, "index.html");
+	const html = await readFile(path, "utf8");
+	const changed = change(html);
+	ok(changed !== html, "Mutation must change the built document");
+	try {
+		await writeFile(path, changed);
+		await run();
+	} finally {
+		await writeFile(path, html);
+	}
+}
+
+const layoutWidths = [320, 390, 680, 720, 721, 800, 1279, 1280, 1440];
+const geometrySelectors = [".portfolio-intro", ".products", "#writing", "#about"];
+
+async function homeGeometry(page, width, hasWriting) {
+	const geometry = await page.evaluate((selectors) => {
+		const box = (el) => el.getBoundingClientRect().toJSON();
+		return {
+			sections: selectors.map((selector) => {
+				const el = document.querySelector(selector);
+				return el ? [...el.children].slice(0, 2).map(box) : null;
+			}),
+			wrappers: [...document.querySelectorAll(".portfolio-wrap")].map(box),
+			baselines: ["h3", "summary"].map((tag) =>
+				[...document.querySelectorAll(".products article " + tag)].map(box),
+			),
+		};
+	}, geometrySelectors);
+	const [header, content, footer] = geometry.wrappers;
+	for (const wrapper of geometry.wrappers) {
+		ok(wrapper.width <= 1220, `Wrapper at ${width}px`);
+		eq([wrapper.left, wrapper.right], [content.left, content.right]);
+	}
+	for (const [key, pair] of geometry.sections.entries()) {
+		const selector = geometrySelectors[key];
+		if (selector === "#writing" && !hasWriting) {
+			eq(pair, null);
+			continue;
+		}
+		ok(pair?.length === 2, selector);
+		const [first, second] = pair;
+		const stacked = first.bottom <= second.top && first.right > second.left;
+		eq(stacked, width <= 720, `${selector} at ${width}px`);
+		ok(first.left >= content.left && second.right <= content.right, selector);
+		if (!stacked) ok(first.right <= second.left, selector);
+	}
+	if (width > 720) {
+		for (const [first, second] of geometry.baselines) ok(Math.abs(first.top - second.top) < 1);
+		if (hasWriting) eq(geometry.sections[2][1].left, geometry.sections[3][1].left);
+	}
+	const nav = page.getByRole("navigation", { name: "Main" });
+	for (const label of ["Work", ...(hasWriting ? ["Writing"] : []), "About"]) {
+		const link = nav.getByRole("link", { name: label, exact: true });
+		ok(await link.evaluate(visible), `${label} at ${width}px`);
+		const bounds = await link.boundingBox();
+		ok(bounds.x >= header.left && bounds.x + bounds.width <= footer.right);
+	}
+}
+
+async function checkHomeExtents(page, width) {
+	const problems = await page.evaluate(() => {
+		const issues = [];
+		window.scrollTo({ left: innerWidth, behavior: "instant" });
+		if (document.scrollingElement.scrollWidth !== innerWidth || scrollX !== 0) {
+			issues.push(
+				`page scroll width ${document.scrollingElement.scrollWidth}, scrollX ${scrollX}`,
+			);
+		}
+		const drawn = (el) =>
+			el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) &&
+			!el.closest(".skip-link, .visually-hidden, .sr-only");
+		const controls = [
+			...document.querySelectorAll("a[href], button, summary, .sessions label"),
+		].filter(drawn);
+		const boxes = controls.map((el) => el.getBoundingClientRect());
+		for (const [i, el] of controls.entries()) {
+			const box = boxes[i];
+			if (box.left < -1 || box.right > innerWidth + 1)
+				issues.push(`off-page control ${el.textContent.trim()}`);
+			for (let j = i + 1; j < boxes.length; j++) {
+				const other = boxes[j];
+				if (
+					Math.min(box.right, other.right) - Math.max(box.left, other.left) > 1 &&
+					Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 1
+				) {
+					issues.push(
+						`overlapping controls ${el.textContent.trim()} and ${controls[j].textContent.trim()}`,
+					);
+				}
+			}
+		}
+		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+		const range = document.createRange();
+		while (walker.nextNode()) {
+			const node = walker.currentNode;
+			const el = node.parentElement;
+			if (!node.textContent.trim() || !drawn(el)) continue;
+			range.selectNodeContents(node);
+			for (const box of range.getClientRects()) {
+				let left = 0;
+				let right = innerWidth;
+				let top = -Infinity;
+				let bottom = Infinity;
+				for (let parent = el; parent; parent = parent.parentElement) {
+					const style = getComputedStyle(parent);
+					const bounds = parent.getBoundingClientRect();
+					if (["hidden", "clip"].includes(style.overflowX)) {
+						left = Math.max(left, bounds.left);
+						right = Math.min(right, bounds.right);
+					}
+					if (["hidden", "clip"].includes(style.overflowY)) {
+						top = Math.max(top, bounds.top);
+						bottom = Math.min(bottom, bounds.bottom);
+					}
+				}
+				if (
+					box.left < left - 1 ||
+					box.right > right + 1 ||
+					box.top < top - 1 ||
+					box.bottom > bottom + 1
+				) {
+					issues.push(`clipped text ${node.textContent.trim()}`);
+				}
+			}
+		}
+		return issues;
+	});
+	eq(problems, [], `Clipping, overflow or intersecting controls at ${width}px`);
+}
+
+async function checkPalette(page) {
+	const graphite = "rgb(16, 16, 18)";
+	const primary = "rgb(247, 246, 246)";
+	const secondary = "rgb(183, 183, 191)";
+	const divider = "rgb(48, 48, 52)";
+	const accent = "rgb(118, 25, 25)";
+	const white = "rgb(255, 255, 255)";
+	const result = await page.evaluate(async () => {
+		await document.fonts.ready;
+		const style = (selector, pseudo) =>
+			getComputedStyle(document.querySelector(selector), pseudo);
+		return {
+			palette: [
+				style("body").backgroundColor,
+				style("main h1").color,
+				style(".portfolio-lede").color,
+				style("#about").borderTopColor,
+				style(".portfolio-mark").backgroundColor,
+				style(".portfolio-label", "::before").backgroundColor,
+				style(".portfolio-photo", "::after").borderBottomColor,
+				style(".portfolio-primary").backgroundColor,
+				style(".portfolio-primary").color,
+			],
+			font: style("main h1").fontFamily,
+			loaded: [...document.fonts].some(
+				(font) => font.family === "Geist Variable" && font.status === "loaded",
+			),
+			mono: [
+				style(".portfolio-footer small").fontFamily,
+				style(".portfolio-work-heading span").fontFamily,
+			],
+		};
+	});
+	eq(result.palette, [
+		graphite,
+		primary,
+		secondary,
+		divider,
+		accent,
+		accent,
+		accent,
+		accent,
+		white,
+	]);
+	match(result.font, /Geist Variable/);
+	ok(result.loaded, "Geist must be loaded");
+	for (const font of result.mono) match(font, /monospace/);
+	for (const link of await page
+		.locator("a[href]:not(.skip-link, .portfolio-primary, .work-media a)")
+		.all()) {
+		if (!(await link.evaluate(visible))) continue;
+		const color = await link.evaluate((el) => getComputedStyle(el).color);
+		ok(
+			[primary, secondary, white].includes(color),
+			`Light link: ${await link.innerText()} uses ${color}`,
+		);
+		await link.hover();
+		const hover = await link.evaluate((el) => getComputedStyle(el).color);
+		ok(
+			[primary, secondary, white].includes(hover),
+			`Light hover link: ${await link.innerText()} uses ${hover}`,
+		);
+	}
+	const coral = await page.locator("body *").evaluateAll((els) =>
+		els
+			.filter((el) => {
+				if (el.closest(".work-media")) return false;
+				return [null, "::before", "::after"].some((pseudo) => {
+					const style = getComputedStyle(el, pseudo);
+					return [
+						style.color,
+						style.backgroundColor,
+						style.backgroundImage,
+						style.borderTopColor,
+						style.textDecorationColor,
+					].some((color) => color.includes("rgb(255, 129, 99)"));
+				});
+			})
+			.map((el) => el.localName),
+	);
+	eq(coral, [], "No coral outside work demos");
+}
+
+async function layout() {
+	const { checkCopy } = await import("./check-homepage-copy.mjs");
+	const [single, multiple] = await guardBuilds();
+	const multiSlugs = Object.values(figurePaths).map((path) => path.split("/")[2]);
+	const realSlugs = await writingSlugs(productionDist);
+	await checkCopy(productionDist, realSlugs);
+	await checkCopy(single.dist, [journal.scheduled.slug]);
+	await checkCopy(multiple.dist, multiSlugs);
+	for (const [name, change, diagnostic] of [
+		[
+			"transparent ancestor",
+			(html) =>
+				html.replace(
+					'<section class="portfolio-intro"',
+					'<section style="opacity:0" class="portfolio-intro"',
+				),
+			/visible/,
+		],
+		[
+			"wrong copy",
+			(html) => html.replace("Founder of ai-creed", "CEO of ai-creed"),
+			/copy|text/i,
+		],
+		[
+			"broken target",
+			(html) => html.replace('href="/#work"', 'href="/#missing"'),
+			/target|nav|fragment/i,
+		],
+		[
+			"deleted section",
+			(html) => html.replace(/<section id="about"[\s\S]*?<\/section>/, ""),
+			/about/i,
+		],
+	]) {
+		await mutateHome(single.dist, change, () =>
+			rejects(() => checkCopy(single.dist, [journal.scheduled.slug]), diagnostic, name),
+		);
+	}
+	for (const [dist, hasWriting] of [
+		[productionDist, realSlugs.length > 0],
+		[single.dist, true],
+	]) {
+		await withBrowserSite({ dist, status: 0 }, async (origin) => {
+			const page = await browser.newPage({ reducedMotion: "reduce" });
+			try {
+				await page.goto(origin);
+				await page.evaluate(() => document.fonts.ready);
+				for (const width of layoutWidths) {
+					await page.setViewportSize({ width, height: width <= 400 ? 844 : 900 });
+					await homeGeometry(page, width, hasWriting);
+					await checkHomeExtents(page, width);
+					if (width === 390 || width === 1440) await checkPalette(page);
+				}
+				await page.locator(".products details").evaluateAll((els) =>
+					els.forEach((el) => {
+						el.open = true;
+					}),
+				);
+				for (let width = 320; width <= 1440; width += 10) {
+					await page.setViewportSize({ width, height: width <= 400 ? 844 : 900 });
+					await checkHomeExtents(page, width);
+				}
+			} finally {
+				await page.close();
+			}
+		});
+	}
+	await withBrowserSite(multiple, async (origin) => {
+		const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
+		try {
+			await page.goto(origin + figurePaths.mixed);
+			const link = page.locator(".prose p a").first();
+			const bounds = await link.boundingBox();
+			ok(bounds.width >= 44 && bounds.height >= 44 && bounds.x + bounds.width <= 320);
+			eq(
+				await link.evaluate((el) => [
+					el.scrollWidth,
+					document.scrollingElement.scrollWidth,
+				]),
+				[await link.evaluate((el) => el.clientWidth), 320],
+				"Long article link wraps within its reading area",
+			);
+			const elements = await page.locator(".article-timeline time, code").all();
+			ok(elements.length > 2, "Fixture has timestamps and code");
+			for (const element of elements) {
+				match(await element.evaluate((el) => getComputedStyle(el).fontFamily), /monospace/);
+			}
+		} finally {
+			await page.close();
+		}
+	});
+}
+
+async function access() {
+	const { checkA11y } = await import("./check-a11y.mjs");
+	const [single, multiple] = await guardBuilds();
+	await checkA11y(productionDist, [
+		"/",
+		"/projects/phingoo/",
+		"/projects/ai-xavier/",
+		"/projects/ai-samantha/",
+		...(await writingSlugs(productionDist)).map((slug) => writingHref({ slug })),
+	]);
+	await checkA11y(single.dist, ["/", writingHref(journal.scheduled)]);
+	await checkA11y(multiple.dist, ["/", ...Object.values(figurePaths)]);
+	for (const [name, injected, diagnostic] of [
+		["small target", '<button style="width:20px;height:20px;padding:0;">Go</button>', /44×44/],
+		["unnamed button", '<button style="width:44px;height:44px;"></button>', /button-name|name/],
+		[
+			"early media",
+			'<video preload="auto" src="/portfolio/mars-en.webm"></video>',
+			/pre-interaction media/,
+		],
+	]) {
+		await mutateHome(
+			single.dist,
+			(html) => html.replace("</main>", injected + "</main>"),
+			() => rejects(() => checkA11y(single.dist, ["/"]), diagnostic, name),
+		);
+	}
+	const clean = spawnSync("pnpm", ["run", "check:downloads"], {
+		cwd: single.root,
+		encoding: "utf8",
+	});
+	eq(clean.status, 0, clean.stdout + clean.stderr);
+	const path = join(single.root, "src/pages/index.astro");
+	const html = await readFile(path, "utf8");
+	try {
+		await writeFile(
+			path,
+			html.replace(
+				"<SelectedWork />",
+				'<SelectedWork /><a href="/" data-dl-origin="phingoo-site">Forged origin</a>',
+			),
+		);
+		const forged = spawnSync("pnpm", ["run", "check:downloads"], {
+			cwd: single.root,
+			encoding: "utf8",
+		});
+		eq(forged.status, 1);
+		match(forged.stderr, /provenance marker outside its owner components: .*index\.astro/);
+	} finally {
+		await writeFile(path, html);
+	}
+}
+
 const groups = {
 	policy,
 	collection,
@@ -2383,6 +2766,8 @@ const groups = {
 	article,
 	sections,
 	figures,
+	layout,
+	access,
 };
 const names = process.argv.slice(2);
 await withTestRoot(async (root) => {
