@@ -1,9 +1,10 @@
 import { deepEqual as eq, ok, throws } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 import { buildCase, withTestRoot } from "./portfolio-fixtures.mjs";
 
 const instant = "2026-12-20T12:00:00Z";
@@ -194,7 +195,30 @@ function checkForcedFailureCleanup(root) {
 	ok(!existsSync(path), path);
 }
 
-const groups = { policy, collection };
+async function assets() {
+	const directory = fileURLToPath(new URL("../public/portfolio/", import.meta.url));
+	const widths = new Map();
+	for (const name of ["vu.webp", "vu-small.webp", "mark.png", "mars.webp"]) {
+		const { width, height } = await sharp(join(directory, name)).metadata();
+		ok(width > 0 && height > 0, `Invalid image dimensions for ${name}`);
+		widths.set(name, width);
+	}
+	ok(widths.get("vu-small.webp") < widths.get("vu.webp"), "Expected a narrower portrait variant");
+	for (const [language, expectedCueCount] of [
+		["en", 16],
+		["vi", 25],
+	]) {
+		const file = await readFile(join(directory, `${language}.vtt`), "utf8");
+		const [header, ...lines] = file.split(/\r?\n/);
+		eq(header, "WEBVTT", language);
+		const timestamp = /^(?:\d{2}:)?\d{2}:\d{2}\.\d{3} --> (?:\d{2}:)?\d{2}:\d{2}\.\d{3}$/;
+		eq(lines.filter((line) => timestamp.test(line)).length, expectedCueCount, language);
+		const video = await stat(join(directory, `mars-${language}.webm`));
+		ok(video.isFile() && video.size > 0, language);
+	}
+}
+
+const groups = { policy, collection, assets };
 const names = process.argv.slice(2);
 await withTestRoot(async (root) => {
 	if (names[0] === "--force-failure") {
