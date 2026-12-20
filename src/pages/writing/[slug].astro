@@ -1,5 +1,6 @@
 ---
 import { render, type CollectionEntry } from "astro:content";
+import ArticleBody from "~/components/ArticleBody.astro";
 import Portfolio from "~/layouts/Portfolio.astro";
 import { published, replyHref, titleParts } from "~/lib/article";
 import { month } from "~/lib/publication";
@@ -22,20 +23,17 @@ const { Content } = await render(post);
 ---
 
 <Portfolio title={`${title} · Vu Phan`} description={excerpt} hasWriting>
-	<article class="reader">
-		<a class="return-writing" href="/#writing"
-			><span aria-hidden="true">←</span> Back to Writing</a
-		>
-		<h1>{before}{phrase && <span>{phrase}</span>}{after}</h1>
-		<div class="byline">
-			<img src="/portfolio/vu-small.webp" alt="" width="38" height="38" />
-			<span>Vu Phan</span>
-			<time datetime={publishedAt}>{month(publishedAt)}</time>
-		</div>
-		<div class="prose">
-			<Content />
-		</div>
-		<div class="article-actions">
+	<ArticleBody>
+		<Fragment slot="header">
+			<h1>{before}{phrase && <span>{phrase}</span>}{after}</h1>
+			<div class="byline">
+				<img src="/portfolio/vu-small.webp" alt="" width="38" height="38" />
+				<span>Vu Phan</span>
+				<time datetime={publishedAt}>{month(publishedAt)}</time>
+			</div>
+		</Fragment>
+		<Content />
+		<div slot="footer" class="article-actions">
 			<a class="return-writing" href="/#writing"
 				><span aria-hidden="true">←</span> Back to Writing</a
 			>
@@ -43,16 +41,10 @@ const { Content } = await render(post);
 				>Reply by email <span aria-hidden="true">↗</span></a
 			>
 		</div>
-	</article>
+	</ArticleBody>
 </Portfolio>
 
 <style>
-	.reader {
-		max-width: 824px;
-		margin-inline: auto;
-		padding: clamp(38px, 4vw, 64px) 0 72px;
-		overflow-wrap: anywhere;
-	}
 	h1 {
 		margin: 24px 0 26px;
 		font-size: clamp(46px, 7.1vw, 72px);
@@ -85,32 +77,6 @@ const { Content } = await render(post);
 		color: var(--fg-dim);
 		font-weight: 400;
 		line-height: 1.1;
-	}
-	.prose {
-		margin-top: 42px;
-		padding-top: 44px;
-		border-top: 1px solid var(--border);
-		color: #c9c9d0;
-		font-size: clamp(18px, 1.45vw, 20px);
-		letter-spacing: -0.01em;
-		line-height: 1.68;
-	}
-	.prose :global(p) {
-		margin-bottom: 1.15em;
-	}
-	.prose :global(p:first-child) {
-		color: var(--fg);
-		font-size: 1.28em;
-		letter-spacing: -0.025em;
-		line-height: 1.47;
-	}
-	.prose :global(h2) {
-		margin: 1.65em 0 0.66em;
-		color: var(--fg);
-		font-size: clamp(30px, 2.6vw, 40px);
-		line-height: 1.16;
-		letter-spacing: -0.04em;
-		scroll-margin-top: 40px;
 	}
 	.return-writing,
 	.reply {

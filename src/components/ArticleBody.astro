@@ -1,0 +1,288 @@
+---
+import { indexSections } from "~/lib/sections";
+
+const { html, links } = indexSections((await Astro.slots.render("default")) ?? "");
+---
+
+<article class="reader" data-article-body>
+	<div class="index-row">
+		<a class="return-writing" href="/#writing"
+			><span aria-hidden="true">←</span> Back to Writing</a
+		>
+		{
+			links.length > 0 && (
+				<details class="contents">
+					<summary>
+						Contents
+						<svg
+							width="17"
+							height="17"
+							viewBox="0 0 16 16"
+							fill="none"
+							aria-hidden="true"
+						>
+							<path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" />
+						</svg>
+					</summary>
+					<nav aria-label="Article sections" class="contents-list" data-section-index>
+						{links.map(({ id, text }) => (
+							<a href={`#${encodeURIComponent(id)}`}>{text}</a>
+						))}
+					</nav>
+				</details>
+			)
+		}
+	</div>
+	<slot name="header" />
+	<div class="article-content">
+		<div class="prose" set:html={html} />
+		{
+			links.length > 0 && (
+				<div class="rail">
+					<nav aria-label="Article sections" class="contents-list" data-section-index>
+						<span>In this article</span>
+						{links.map(({ id, text }) => (
+							<a href={`#${encodeURIComponent(id)}`}>{text}</a>
+						))}
+					</nav>
+				</div>
+			)
+		}
+	</div>
+	<slot name="footer" />
+</article>
+
+<script>
+	for (const article of document.querySelectorAll("[data-article-body]")) {
+		const prose = article.querySelector(".prose")!;
+		const headings = Array.from(prose.querySelectorAll<HTMLHeadingElement>("h2"));
+		const links = article.querySelectorAll<HTMLAnchorElement>("[data-section-index] a");
+		const menu = article.querySelector<HTMLDetailsElement>("details.contents");
+		const summary = menu?.querySelector("summary");
+		if (!menu || !summary) continue;
+
+		const update = () => {
+			const atEnd = scrollY > 0 && prose.getBoundingClientRect().bottom <= innerHeight;
+			const current = atEnd
+				? headings.at(-1)
+				: headings.findLast(
+						(heading) => heading.getBoundingClientRect().top < innerHeight * 0.36,
+					);
+			for (const link of links) {
+				if (current && decodeURIComponent(link.hash.slice(1)) === current.id) {
+					link.setAttribute("aria-current", "location");
+				} else {
+					link.removeAttribute("aria-current");
+				}
+			}
+		};
+		let frame = 0;
+		const updateNextFrame = () => {
+			if (frame) return;
+			frame = requestAnimationFrame(() => {
+				frame = 0;
+				update();
+			});
+		};
+		for (const event of ["scroll", "resize", "hashchange", "popstate", "pageshow", "load"]) {
+			window.addEventListener(event, updateNextFrame, { passive: true });
+		}
+		updateNextFrame();
+
+		menu.addEventListener("click", (event) => {
+			if (
+				event.defaultPrevented ||
+				event.button !== 0 ||
+				event.metaKey ||
+				event.ctrlKey ||
+				event.shiftKey ||
+				event.altKey
+			)
+				return;
+			const target = event.target;
+			const link =
+				target instanceof Element ? target.closest<HTMLAnchorElement>("nav a") : null;
+			if (!link) return;
+			const heading = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+			menu.open = false;
+			heading?.focus({ preventScroll: true });
+		});
+		document.addEventListener("keydown", (event) => {
+			if (!menu.open || summary.offsetWidth === 0 || event.key !== "Escape") return;
+			event.preventDefault();
+			menu.open = false;
+			summary.focus();
+		});
+		document.addEventListener("click", (event) => {
+			if (!menu.open || summary.offsetWidth === 0 || menu.contains(event.target as Node))
+				return;
+			menu.open = false;
+			if (document.activeElement === document.body || menu.contains(document.activeElement)) {
+				summary.focus({ preventScroll: true });
+			}
+		});
+	}
+</script>
+
+<style>
+	.reader {
+		max-width: 824px;
+		margin-inline: auto;
+		padding: clamp(38px, 4vw, 64px) 0 72px;
+		overflow-wrap: anywhere;
+	}
+	.index-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+	.return-writing,
+	summary {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
+		min-height: 44px;
+		border: 0;
+		color: var(--fg-dim);
+		font-size: 15px;
+		font-weight: 530;
+	}
+	.return-writing span {
+		transition: transform 200ms ease;
+	}
+	.return-writing:hover span {
+		transform: translateX(-5px);
+	}
+	.contents {
+		position: relative;
+		z-index: 4;
+	}
+	summary {
+		cursor: pointer;
+		list-style: none;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary:hover,
+	details[open] summary {
+		color: var(--fg);
+	}
+	details[open] summary svg {
+		transform: rotate(180deg);
+	}
+	.contents-list {
+		display: grid;
+		overflow-y: auto;
+	}
+	.contents .contents-list {
+		position: absolute;
+		top: calc(100% + 4px);
+		right: 0;
+		width: min(332px, 86vw);
+		max-height: 60dvh;
+		padding: 8px;
+		border: 1px solid #37373b;
+		border-radius: 12px;
+		background: #1c1c20;
+		box-shadow: 0 14px 44px #0008;
+	}
+	.contents-list a {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+	}
+	.contents .contents-list a {
+		padding: 12px;
+		border: 0;
+		border-radius: 6px;
+		font-size: 15px;
+		line-height: 1.42;
+	}
+	.contents .contents-list a:is(:hover, :focus-visible, [aria-current]) {
+		background: #2a2a30;
+	}
+	.contents-list a:focus-visible {
+		outline-offset: -2px;
+	}
+	.rail {
+		display: none;
+	}
+	.article-content {
+		position: relative;
+	}
+	.prose {
+		margin-top: 42px;
+		padding-top: 44px;
+		border-top: 1px solid var(--border);
+		color: #c9c9d0;
+		font-size: clamp(18px, 1.6vw, 20px);
+		letter-spacing: -0.01em;
+		line-height: 1.68;
+	}
+	.prose :global(p) {
+		margin-bottom: 1.15em;
+	}
+	.prose :global(p:first-child) {
+		color: var(--fg);
+		font-size: 1.28em;
+		letter-spacing: -0.025em;
+		line-height: 1.47;
+	}
+	.prose :global(h2) {
+		margin: 1.65em 0 0.66em;
+		color: var(--fg);
+		font-size: clamp(30px, 2.6vw, 40px);
+		line-height: 1.16;
+		letter-spacing: -0.04em;
+		scroll-margin-top: 40px;
+	}
+	@media (min-width: 1280px) {
+		.contents {
+			display: none;
+		}
+		.rail {
+			display: block;
+			position: absolute;
+			inset: 44px auto 0 calc(100% + clamp(36px, 12vw - 116px, 72px));
+			width: min(216px, 50vw - 478px);
+		}
+		.rail .contents-list {
+			position: sticky;
+			top: 44px;
+			gap: 6px;
+			max-height: calc(100dvh - 88px);
+			color: var(--fg-dim);
+			font-size: 14px;
+			line-height: 1.44;
+			letter-spacing: -0.01em;
+		}
+		.rail span {
+			margin-bottom: 2px;
+			font: 11px/1.45 var(--font-mono);
+			letter-spacing: 0.07em;
+			text-transform: uppercase;
+		}
+		.rail a {
+			padding: 8px 0 8px 13px;
+			border: 0;
+			border-left: 3px solid var(--border);
+		}
+		.rail a:is(:hover, [aria-current]) {
+			color: var(--fg);
+			border-color: var(--accent);
+		}
+	}
+	@media (max-width: 370px) {
+		.return-writing {
+			gap: 5px;
+			font-size: 14px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.return-writing span {
+			transition: none;
+		}
+	}
+</style>

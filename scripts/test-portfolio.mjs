@@ -1730,6 +1730,263 @@ function checkMail(href, subject) {
 	eq(url.search, "?subject=" + encodeURIComponent(subject));
 }
 
+const sectionLabels = [
+	"Repeat heading",
+	"Repeat heading",
+	"A long section heading with enough words to wrap within the desktop rail and the mobile contents panel",
+	"Inline code & emphasis",
+	"Việt Nam Đà Nẵng",
+	"Main",
+	"Top",
+];
+
+async function sectionTarget(page, id) {
+	await page.waitForURL((url) => decodeURIComponent(url.hash) === `#${id}`);
+	await page.waitForFunction((id) => {
+		const { top, bottom } = document.getElementById(id).getBoundingClientRect();
+		return bottom > 0 && top < innerHeight;
+	}, id);
+}
+
+async function sections() {
+	const post = { slug: "sections", title: "Section navigation fixture" };
+	const paragraphs = Array.from(
+		{ length: 16 },
+		(_, index) =>
+			`Paragraph ${index} for measuring the reading position beside the section index.`,
+	).join("\n\n");
+	const writing = [
+		`[Original heading](#repeat-heading) · [Original encoded heading](#vi%E1%BB%87t-nam-%C4%91%C3%A0-n%E1%BA%B5ng) · [Other anchor](#section-repeat-heading)`,
+		'<div id="section-repeat-heading">Other anchor</div>',
+		paragraphs,
+		"## Repeat heading",
+		paragraphs,
+		"### This is not indexed",
+		"## Repeat heading",
+		paragraphs,
+		`## ${sectionLabels[2]}`,
+		paragraphs,
+		"## Inline `code` & *emphasis*",
+		paragraphs,
+		'<h2 id="việt-nam-đà-nẵng">Việt Nam <em>Đà Nẵng</em></h2>',
+		paragraphs,
+		"## Main",
+		paragraphs,
+		"## Top",
+		"Short final section.",
+	].join("\n\n");
+	await withBrowserSite(
+		await buildCase(
+			{
+				...journalDocument(journal.boundary, instant),
+				...journalDocument(post, instant, "sections.mdx", writing),
+			},
+			instant,
+		),
+		async (origin) => {
+			const url = origin + writingHref(post);
+			for (const [width, javaScriptEnabled] of [
+				[360, true],
+				[1279, true],
+				[1280, true],
+				[1440, true],
+				[390, false],
+				[1440, false],
+			]) {
+				const page = await browser.newPage({
+					viewport: { width, height: 900 },
+					javaScriptEnabled,
+				});
+				try {
+					const desktop = width >= 1280;
+					const index = page.getByRole("navigation", { name: "Article sections" });
+					const summary = page.locator("summary").filter({ hasText: "Contents" });
+					const links = index.getByRole("link");
+					const menuOpen = () =>
+						summary.evaluate((element) => element.parentElement.open);
+					await page.goto(origin + writingHref(journal.boundary));
+					eq(await page.locator('[aria-label="Article sections"]').count(), 0);
+					await page.goto(url);
+					eq(await index.isVisible(), desktop);
+					eq(await summary.isVisible(), !desktop);
+					const [column, ...edges] = await Promise.all(
+						[
+							"article",
+							"article h1",
+							".byline",
+							".prose",
+							".article-actions",
+							"article a.return-writing",
+						].map((selector) => page.locator(selector).first().boundingBox()),
+					);
+					if (width >= 1060) eq(column.width, 824);
+					else ok(Math.abs(column.width - width * 0.88) < 1);
+					ok(Math.abs(column.x + column.width / 2 - width / 2) < 1);
+					ok(edges.every(({ x }) => x === column.x));
+					if (!desktop) {
+						const box = await summary.boundingBox();
+						ok(box.x > edges.at(-1).x + edges.at(-1).width && box.y === edges.at(-1).y);
+						await summary.click();
+						eq(await menuOpen(), true);
+					}
+					const headings = page.locator("article h2");
+					eq(await headings.allTextContents(), sectionLabels);
+					eq(await links.allTextContents(), sectionLabels);
+					ok(
+						await links.nth(2).evaluate((link) => {
+							const range = document.createRange();
+							range.selectNodeContents(link);
+							return (
+								range.getClientRects().length > 1 &&
+								link.scrollWidth <= link.clientWidth
+							);
+						}),
+						"Long label wraps within the index",
+					);
+					const ids = await headings.evaluateAll((nodes) => nodes.map(({ id }) => id));
+					eq(ids.slice(0, 2), ["section-repeat-heading-2", "section-repeat-heading-3"]);
+					eq(ids.slice(4), ["section-việt-nam-đà-nẵng", "section-main", "section-top"]);
+					const allIds = await page
+						.locator("[id]")
+						.evaluateAll((nodes) => nodes.map(({ id }) => id));
+					eq(new Set(allIds).size, allIds.length);
+					for (const [i, id] of ids.entries()) {
+						const href = await links.nth(i).getAttribute("href");
+						eq(decodeURIComponent(href), `#${id}`);
+						if (!javaScriptEnabled) {
+							await links.nth(i).click();
+							await sectionTarget(page, id);
+						}
+					}
+					eq(
+						await page
+							.getByText("Original heading", { exact: true })
+							.getAttribute("href"),
+						"#section-repeat-heading-2",
+					);
+					eq(
+						decodeURIComponent(
+							await page.getByText("Original encoded heading").getAttribute("href"),
+						),
+						"#section-việt-nam-đà-nẵng",
+					);
+					eq(
+						await page.getByRole("link", { name: "Other anchor" }).getAttribute("href"),
+						"#section-repeat-heading",
+					);
+					if (!javaScriptEnabled) continue;
+					await page.goto(`${url}#${ids[1]}`);
+					await sectionTarget(page, ids[1]);
+					await page.reload();
+					await sectionTarget(page, ids[1]);
+					eq(await headings.evaluateAll((nodes) => nodes.map(({ id }) => id)), ids);
+					if (!desktop) {
+						await page.goto(url);
+						await summary.click();
+						await links.first().focus();
+						await page.keyboard.press("Escape");
+						eq(await menuOpen(), false);
+						ok(await summary.evaluate((element) => element === document.activeElement));
+						await summary.click();
+						await links.first().focus();
+						await page.locator("h1").click({ position: { x: 1, y: 1 } });
+						eq(await menuOpen(), false);
+						ok(await summary.evaluate((element) => element === document.activeElement));
+					}
+					for (const i of [2, 3]) {
+						if (!desktop) await summary.click();
+						await links.nth(i).click();
+						await sectionTarget(page, ids[i]);
+						if (!desktop) {
+							eq(await menuOpen(), false);
+							ok(
+								await headings
+									.nth(i)
+									.evaluate((element) => element === document.activeElement),
+							);
+						}
+					}
+					await page.goBack();
+					await sectionTarget(page, ids[2]);
+					await page.goForward();
+					await sectionTarget(page, ids[3]);
+					if (desktop) {
+						const rail = await index.boundingBox();
+						ok(rail.x > column.x + column.width && rail.x + rail.width <= width);
+						eq(rail.y, 44);
+					}
+					const historyBeforeScroll = await page.evaluate(() => [
+						location.href,
+						history.length,
+					]);
+					const current = () =>
+						page.waitForFunction(() => {
+							const body = document.querySelector(".prose");
+							const headings = [...body.querySelectorAll("h2")];
+							const expected =
+								body.getBoundingClientRect().bottom <= innerHeight
+									? headings.at(-1)
+									: headings
+											.filter(
+												(h) =>
+													h.getBoundingClientRect().top <
+													0.36 * innerHeight,
+											)
+											.at(-1);
+							const expectedHref = expected ? `#${expected.id}` : null;
+							return [
+								...document.querySelectorAll('[aria-label="Article sections"]'),
+							].every((index) => {
+								const active = [...index.querySelectorAll("[aria-current]")];
+								return expectedHref
+									? active.length === 1 &&
+											decodeURIComponent(active[0].getAttribute("href")) ===
+												expectedHref
+									: active.length === 0;
+							});
+						});
+					await page.evaluate(() => window.scrollTo(0, 0));
+					await current();
+					for (const heading of await headings.all()) {
+						for (const offset of [2, -2]) {
+							await heading.evaluate((h, offset) => {
+								const y =
+									scrollY +
+									h.getBoundingClientRect().top -
+									0.36 * innerHeight +
+									offset;
+								window.scrollTo(0, y);
+							}, offset);
+							await current();
+						}
+					}
+					await page.evaluate(() =>
+						window.scrollTo(0, document.documentElement.scrollHeight),
+					);
+					await current();
+					ok(
+						await headings
+							.last()
+							.evaluate(
+								(heading) =>
+									heading.getBoundingClientRect().top >= 0.36 * innerHeight,
+							),
+						"Last section is current at the end, even below the reading threshold",
+					);
+					await page.setViewportSize({ width: desktop ? 1279 : 1280, height: 950 });
+					await current();
+					eq(
+						await page.evaluate(() => [location.href, history.length]),
+						historyBeforeScroll,
+					);
+				} finally {
+					await page.close();
+				}
+			}
+		},
+	);
+}
+
 const groups = {
 	policy,
 	collection,
@@ -1742,6 +1999,7 @@ const groups = {
 	budget,
 	publication,
 	article,
+	sections,
 };
 const names = process.argv.slice(2);
 await withTestRoot(async (root) => {
