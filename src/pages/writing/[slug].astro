@@ -46,8 +46,8 @@ const { Content } = await render(post);
 
 <style>
 	h1 {
-		margin: 24px 0 26px;
-		font-size: clamp(46px, 7.1vw, 72px);
+		margin: 18px 0 26px;
+		font-size: clamp(40px, 7.1vw, 72px);
 		font-weight: 610;
 		line-height: 1.06;
 		letter-spacing: -0.058em;
@@ -113,6 +113,18 @@ const { Content } = await render(post);
 		margin-top: 44px;
 		padding-top: 28px;
 		border-top: 1px solid var(--border);
+	}
+	@media (max-width: 720px) {
+		h1 {
+			margin-block: 16px 22px;
+		}
+		.byline {
+			font-size: 14px;
+		}
+		.byline img {
+			width: 32px;
+			height: 32px;
+		}
 	}
 	@media (max-width: 370px) {
 		.return-writing,

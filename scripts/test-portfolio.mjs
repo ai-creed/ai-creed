@@ -1816,7 +1816,7 @@ async function sections() {
 				[1440, false],
 			]) {
 				const page = await browser.newPage({
-					viewport: { width, height: 900 },
+					viewport: { width, height: width === 390 ? 844 : 900 },
 					javaScriptEnabled,
 				});
 				try {
@@ -1831,6 +1831,40 @@ async function sections() {
 					await page.goto(url);
 					eq(await index.isVisible(), desktop);
 					eq(await summary.isVisible(), !desktop);
+					const reference = {
+						390: { title: ["40px", 146], section: "28px", lead: "20.4px" },
+						1440: { title: ["72px", 208], section: "37.44px", lead: "25.6px" },
+					}[width];
+					if (reference) {
+						const typography = await page
+							.locator("article.reader")
+							.evaluate(async (article) => {
+								await document.fonts.ready;
+								const h1 = article.querySelector("h1");
+								return {
+									title: [
+										getComputedStyle(h1).fontSize,
+										Math.round(h1.getBoundingClientRect().top),
+									],
+									section: getComputedStyle(article.querySelector("h2")).fontSize,
+									lead: getComputedStyle(article.querySelector(".prose > p"))
+										.fontSize,
+								};
+							});
+						eq(typography, reference, `Article typography at ${width}px`);
+					}
+					if (width === 390) {
+						for (const control of [
+							summary,
+							page.getByRole("link", { name: "Back to Writing" }).first(),
+						]) {
+							const { width, height } = await control.boundingBox();
+							ok(
+								width >= 44 && height >= 44,
+								"Article navigation has full phone targets",
+							);
+						}
+					}
 					const [column, ...edges] = await Promise.all(
 						[
 							"article",
