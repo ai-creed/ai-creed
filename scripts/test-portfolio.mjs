@@ -596,7 +596,237 @@ async function legacy() {
 	ok(bad.status !== 0 && bad.log.includes("flagship contract"), bad.log);
 }
 
-const groups = { policy, collection, assets, shell, legacy };
+async function work() {
+	await withBuiltSite(async (origin) => {
+		for (const width of [1440, 721, 720, 320]) {
+			const page = await browser.newPage({ viewport: { width, height: 900 } });
+			try {
+				await page.goto(`${origin}/#work`);
+				await page.evaluate(() => document.fonts.ready.then(() => null));
+				const section = page.locator("#work");
+				const products = section.locator(".products > article");
+				const headings = products.getByRole("heading", { level: 3 });
+				eq(await headings.allInnerTexts(), ["Phingoo", "piirax"]);
+				ok(
+					await page.evaluate(() => document.documentElement.scrollWidth === innerWidth),
+					`Page should have no horizontal overflow at ${width}px`,
+				);
+				ok(
+					await products.evaluateAll((nodes) =>
+						nodes.every((node) => {
+							const media = node.firstElementChild.getBoundingClientRect();
+							const card = node.getBoundingClientRect();
+							return media.left >= card.left && media.right <= card.right;
+						}),
+					),
+					`Media should stay within each product card at ${width}px`,
+				);
+				const link = headings.getByRole("link", { name: "Phingoo", exact: true });
+				eq(await link.evaluate((anchor) => anchor.href), "https://phingoo.app/");
+				eq(await link.getAttribute("data-dl-origin"), "phingoo-site");
+				eq(await products.locator(":scope > p").allInnerTexts(), [
+					"Run coding agents in parallel across projects. See who needs you and jump straight into that session.",
+					"Turn a question into a short animated video in English and Vietnamese.",
+				]);
+				const summaries = products.locator("summary");
+				eq(await summaries.allInnerTexts(), ["Why I built it", "Why I built it"]);
+				const checkAlignment = async () => {
+					for (const controls of [headings, summaries]) {
+						const tops = await controls.evaluateAll((nodes) =>
+							nodes.map((node) => node.getBoundingClientRect().top + scrollY),
+						);
+						if (width > 720) eq(tops[0], tops[1], `Pair should align at ${width}px`);
+						else
+							ok(
+								tops[0] < tops[1],
+								`Pair should stack in source order at ${width}px`,
+							);
+					}
+				};
+				if (width === 721) {
+					const heights = await products.locator(":scope > p").evaluateAll((nodes) => {
+						nodes[0].style.maxWidth = "15ch";
+						return nodes.map((node) => node.getBoundingClientRect().height);
+					});
+					ok(heights[0] > heights[1], "Desktop test must exercise unequal pitch heights");
+				}
+				await checkAlignment();
+				const states = [];
+				for (const index of [null, 0, 1, 0, 1]) {
+					if (index !== null) await summaries.nth(index).click();
+					states.push(
+						await products
+							.locator("details")
+							.evaluateAll((nodes) => nodes.map((node) => node.open)),
+					);
+					if (index === 1 && states.length === 3) {
+						eq(await products.locator("details p:visible").allInnerTexts(), [
+							"I often work on several projects at once. I built Phingoo so I could manage all my coding agents in one window.",
+							"I wanted to build a library of videos my sons could come back to as they grew up. I had a list of questions like “Why does the Moon look different every night?” and wanted to explain each one in a way they could understand.",
+						]);
+					}
+					await checkAlignment();
+				}
+				eq(states, [
+					[false, false],
+					[true, false],
+					[true, true],
+					[false, true],
+					[false, false],
+				]);
+				const tools = section.locator(".products + .developer-tools");
+				eq(await tools.getByRole("heading").innerText(), "Developer tools");
+				eq(
+					await tools
+						.getByRole("link")
+						.evaluateAll((links) =>
+							links.map((link) => [
+								link.querySelector("strong").innerText,
+								link.querySelector("span").innerText,
+								link.href,
+							]),
+						),
+					[
+						[
+							"ai-cortex",
+							"Give your agents the decisions you made in earlier sessions.",
+							"https://github.com/ai-creed/ai-cortex",
+						],
+						[
+							"ai-whisper",
+							"Have one agent implement a change and another review it.",
+							"https://github.com/ai-creed/ai-whisper",
+						],
+					],
+				);
+			} finally {
+				await page.close();
+			}
+		}
+	});
+}
+
+async function sessions() {
+	const expected = [
+		{
+			row: ["ai-creed", "codex", "Needs you"],
+			detailPair: ["ai-creed / homepage", "Use the new portrait or the GitHub photo?"],
+		},
+		{
+			row: ["piirax", "claude", "Working"],
+			detailPair: ["piirax / writer-settings", "Running the sign-in tests…"],
+		},
+		{
+			row: ["piirax", "codex", "Ready"],
+			detailPair: ["piirax / subtitles", "Both language tracks are ready."],
+		},
+		{
+			row: ["ai-whisper", "claude", "Working"],
+			detailPair: ["ai-whisper / run-history", "Checking how paused runs appear…"],
+		},
+	];
+	await withBuiltSite(async (origin) => {
+		for (const javaScriptEnabled of [true, false]) {
+			const page = await browser.newPage({ javaScriptEnabled });
+			try {
+				const startupCalls = [];
+				page.on("request", (request) => {
+					if (
+						new URL(request.url()).origin !== origin ||
+						["fetch", "xhr", "websocket", "eventsource"].includes(
+							request.resourceType(),
+						)
+					) {
+						startupCalls.push(request.url());
+					}
+				});
+				await page.goto(`${origin}/#work`, { waitUntil: "networkidle" });
+				const url = page.url();
+				const calls = [];
+				page.on("request", (request) => calls.push(request.url()));
+				const group = page.getByRole("radiogroup", { name: "Choose a session" });
+				const radios = group.getByRole("radio");
+				const labels = group.locator("label");
+				const rows = () =>
+					labels.evaluateAll((nodes) =>
+						nodes.map((node) =>
+							[...node.querySelectorAll("span, small, strong")].map(
+								(part) => part.innerText,
+							),
+						),
+					);
+				eq(await radios.count(), 4);
+				eq(new Set((await rows()).map(([project]) => project)).size, 3);
+				const check = async (index, keyboard = false) => {
+					const checked = await radios.evaluateAll((nodes) =>
+						nodes.flatMap((radio, i) => (radio.checked ? [i] : [])),
+					);
+					eq(checked, [index]);
+					eq(
+						await group
+							.locator(".session-detail:visible")
+							.locator("span")
+							.allInnerTexts(),
+						expected[index].detailPair,
+					);
+					eq(
+						await rows(),
+						expected.map(({ row }) => row),
+					);
+					for (const [i, { row }] of expected.entries()) {
+						eq(
+							await group
+								.getByRole("radio", {
+									name: row.join(" "),
+									exact: true,
+									checked: index === i,
+								})
+								.count(),
+							1,
+						);
+						ok(await labels.nth(i).locator("strong").evaluate(visible));
+					}
+					if (keyboard) {
+						ok(
+							await radios
+								.nth(index)
+								.evaluate((radio) => document.activeElement === radio),
+						);
+						ok(
+							await labels
+								.nth(index)
+								.evaluate(
+									(label) => getComputedStyle(label).outlineStyle !== "none",
+								),
+						);
+					}
+					eq(page.url(), url);
+				};
+				await check(0);
+				for (const index of [1, 2, 3, 0]) {
+					await labels.nth(index).click();
+					await check(index);
+				}
+				await page.getByRole("link", { name: "Phingoo", exact: true }).focus();
+				await page.keyboard.press("Shift+Tab");
+				await check(0, true);
+				for (const index of [1, 2, 3, 0]) {
+					await page.keyboard.press("ArrowDown");
+					await check(index, true);
+				}
+				await page.keyboard.press("ArrowUp");
+				await check(3, true);
+				await page.waitForLoadState("networkidle");
+				eq(startupCalls, []);
+				eq(calls, []);
+			} finally {
+				await page.close();
+			}
+		}
+	});
+}
+
+const groups = { policy, collection, assets, shell, legacy, work, sessions };
 const names = process.argv.slice(2);
 await withTestRoot(async (root) => {
 	if (names[0] === "--force-failure") {

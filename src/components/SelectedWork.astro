@@ -1,0 +1,233 @@
+---
+import PhingooSiteLink from "~/components/PhingooSiteLink.astro";
+import SessionDemo from "~/components/SessionDemo.astro";
+---
+
+<section id="work" class="portfolio-stripe" aria-labelledby="work-heading">
+	<span id="products"></span>
+	<div class="portfolio-work-heading">
+		<h2 id="work-heading">Selected work</h2>
+		<span>Software by ai-creed</span>
+	</div>
+	<div class="products">
+		<article aria-labelledby="phingoo-heading">
+			<div class="work-media"><SessionDemo /></div>
+			<h3 id="phingoo-heading"><PhingooSiteLink variant="inline" label="Phingoo" /></h3>
+			<p>
+				Run coding agents in parallel across projects. See who needs you and jump straight
+				into that session.
+			</p>
+			<details>
+				<summary>Why I built it</summary>
+				<p>
+					I often work on several projects at once. I built Phingoo so I could manage all
+					my coding agents in one window.
+				</p>
+			</details>
+		</article>
+		<article aria-labelledby="piirax-heading">
+			<div class="work-media"></div>
+			<h3 id="piirax-heading">piirax</h3>
+			<p>Turn a question into a short animated video in English and Vietnamese.</p>
+			<details>
+				<summary>Why I built it</summary>
+				<p>
+					I wanted to build a library of videos my sons could come back to as they grew
+					up. I had a list of questions like “Why does the Moon look different every
+					night?” and wanted to explain each one in a way they could understand.
+				</p>
+			</details>
+		</article>
+	</div>
+	<div class="developer-tools">
+		<h3>Developer tools</h3>
+		<a href="https://github.com/ai-creed/ai-cortex">
+			<strong>ai-cortex</strong>
+			<span>Give your agents the decisions you made in earlier sessions.</span>
+		</a>
+		<a href="https://github.com/ai-creed/ai-whisper">
+			<strong>ai-whisper</strong>
+			<span>Have one agent implement a change and another review it.</span>
+		</a>
+	</div>
+</section>
+
+<style>
+	.products {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: 30px;
+	}
+
+	.products > article {
+		display: grid;
+		grid-row: span 4;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: subgrid;
+		align-items: start;
+		min-width: 0;
+	}
+
+	.work-media {
+		display: grid;
+		width: 100%;
+		min-width: 0;
+		aspect-ratio: 1.53;
+		min-height: 340px;
+	}
+
+	.products h3 {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		margin: 18px 0 6px;
+		font-size: clamp(23px, 2.05vw, 34px);
+		font-weight: 560;
+		line-height: 1.08;
+		letter-spacing: -0.045em;
+	}
+
+	.products h3 :global(a) {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: inherit;
+		font-weight: inherit;
+		text-decoration: none;
+	}
+
+	.products h3 :global(a)::after,
+	.developer-tools a::after {
+		content: "↗" / "";
+	}
+
+	.products h3 :global(a)::after {
+		margin-inline-start: 0.3em;
+	}
+
+	.products h3 :global(a:hover) {
+		text-decoration: underline;
+	}
+
+	.products p {
+		max-width: 49ch;
+		color: var(--fg-dim);
+		font-size: 17px;
+	}
+
+	.products summary {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 52px;
+		padding-block: 17px 10px;
+		font-size: 15px;
+		font-weight: 540;
+		list-style: none;
+		cursor: pointer;
+	}
+
+	.products summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.products summary::before {
+		content: "+" / "";
+		color: #ce7777;
+		font: 19px/1 var(--font-mono);
+	}
+
+	.products details[open] summary::before {
+		content: "−" / "";
+	}
+
+	.products details p {
+		padding-bottom: 8px;
+		font-size: 16px;
+	}
+
+	.developer-tools {
+		margin-top: 46px;
+	}
+
+	.developer-tools h3 {
+		margin-bottom: 20px;
+		font-size: 26px;
+		font-weight: 560;
+		line-height: 1.08;
+		letter-spacing: -0.045em;
+	}
+
+	.developer-tools a {
+		display: grid;
+		grid-template-columns: 18% minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 16px;
+		padding-block: 19px;
+		border-top: 1px solid var(--border);
+		color: var(--fg);
+		text-decoration: none;
+	}
+
+	.developer-tools strong {
+		width: fit-content;
+		font-size: 18px;
+		font-weight: 560;
+	}
+
+	.developer-tools a:hover strong {
+		box-shadow: 0 2px var(--accent);
+	}
+
+	.developer-tools span {
+		color: var(--fg-dim);
+	}
+
+	@media (721px <= width <= 1030px) {
+		.work-media {
+			aspect-ratio: 1.22;
+		}
+	}
+
+	@media (max-width: 720px) {
+		.products {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: 36px;
+		}
+
+		.products > article {
+			display: block;
+			grid-row: auto;
+		}
+
+		.work-media {
+			aspect-ratio: auto;
+			min-height: clamp(322px, 68vw, 400px);
+		}
+
+		.products h3 {
+			margin-block: 12px 3px;
+		}
+
+		.products p {
+			font-size: 16px;
+		}
+
+		.developer-tools {
+			margin-top: 34px;
+		}
+
+		.developer-tools a {
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: 6px;
+		}
+
+		.developer-tools span {
+			grid-area: 2 / 1 / auto / -1;
+		}
+
+		.developer-tools a::after {
+			grid-area: 1 / 2;
+		}
+	}
+</style>

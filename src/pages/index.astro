@@ -1,5 +1,6 @@
 ---
 import Portfolio from "~/layouts/Portfolio.astro";
+import SelectedWork from "~/components/SelectedWork.astro";
 import { FOUNDER_EMAIL } from "~/consts";
 import { getFlagships } from "~/lib/flagships";
 
@@ -38,13 +39,7 @@ const intro =
 		</figure>
 	</section>
 
-	<section id="work" class="portfolio-stripe" aria-labelledby="work-heading">
-		<span id="products"></span>
-		<div class="portfolio-work-heading">
-			<h2 id="work-heading">Selected work</h2>
-			<span>Software by ai-creed</span>
-		</div>
-	</section>
+	<SelectedWork />
 
 	<section id="about" class="portfolio-stripe portfolio-about" aria-labelledby="about-heading">
 		<div>

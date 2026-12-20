@@ -1,0 +1,197 @@
+---
+const sessions = [
+	["ai-creed", "homepage", "codex", "Needs you", "Use the new portrait or the GitHub photo?"],
+	["piirax", "writer-settings", "claude", "Working", "Running the sign-in tests…"],
+	["piirax", "subtitles", "codex", "Ready", "Both language tracks are ready."],
+	["ai-whisper", "run-history", "claude", "Working", "Checking how paused runs appear…"],
+] as const;
+---
+
+<div class="demo">
+	<div class="console">
+		<div class="console-header">
+			<b>Phingoo</b>
+			<span>3 projects · 4 agents</span>
+		</div>
+		<div class="sessions" role="radiogroup" aria-label="Choose a session">
+			{
+				sessions.map(([project, session, agent, status, message], index) => {
+					const id = `phingoo-session-${index}`;
+					return (
+						<>
+							<input
+								type="radio"
+								name="phingoo-session"
+								id={id}
+								checked={index === 0}
+								aria-controls={`${id}-detail`}
+							/>
+							<label for={id}>
+								<span>{project}</span>
+								<small>{agent}</small>
+								<strong data-status={status}>{status}</strong>
+							</label>
+							<div class="session-detail" id={`${id}-detail`}>
+								<span>
+									{project} / {session}
+								</span>
+								<span>{message}</span>
+							</div>
+						</>
+					);
+				})
+			}
+		</div>
+	</div>
+</div>
+
+<style>
+	.demo {
+		display: grid;
+		place-items: center;
+		container-type: inline-size;
+		border: 1px solid #244041;
+		border-radius: 14px;
+		background: radial-gradient(ellipse at 95% 0, #244744, transparent 70%), #101f28;
+	}
+
+	.console {
+		width: 89%;
+		border: 1px solid #3a535b;
+		border-radius: 9px;
+		background: #081014;
+		box-shadow: 0 15px 40px #03111880;
+		color: #f4f8f9;
+		font:
+			clamp(10px, 2.55cqw, 15px)/1.3 Menlo,
+			Consolas,
+			monospace;
+	}
+
+	.console-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 2.15% 4.5%;
+		border-bottom: 1px solid #243740;
+	}
+
+	.console-header span,
+	.sessions small {
+		color: #a1b3ba;
+		font-size: 0.93em;
+	}
+
+	.sessions {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.sessions input {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		clip-path: inset(50%);
+	}
+
+	.sessions label {
+		display: grid;
+		grid-template-columns: 1.28fr 1fr 1.05fr;
+		align-items: center;
+		min-height: 44px;
+		margin-inline: 2.2%;
+		padding: 1.75% 2.5%;
+		border: 1px solid transparent;
+		border-radius: 4px;
+		cursor: pointer;
+	}
+
+	.sessions label:first-of-type {
+		margin-top: 2.2%;
+	}
+
+	.sessions label:last-of-type {
+		margin-bottom: 2.2%;
+	}
+
+	.sessions label:hover {
+		background: #142429;
+	}
+
+	.sessions input:checked + label {
+		border-color: #3bcbad;
+		background: #13272a;
+	}
+
+	.sessions input:focus-visible + label {
+		outline: 2px solid var(--fg);
+		outline-offset: -2px;
+	}
+
+	.sessions strong {
+		justify-self: end;
+		color: #62d6bc;
+		font-size: 0.88em;
+		font-weight: 500;
+		white-space: nowrap;
+	}
+
+	.sessions strong::before {
+		display: inline-block;
+		width: 0.54em;
+		height: 0.54em;
+		margin-right: 0.55em;
+		border-radius: 50%;
+		background: currentColor;
+		vertical-align: 0.08em;
+		content: "";
+	}
+
+	.sessions strong[data-status="Needs you"] {
+		color: #ffd48b;
+	}
+
+	.sessions strong[data-status="Ready"] {
+		color: #9cbfe6;
+	}
+
+	.session-detail {
+		display: none;
+		order: 1;
+		padding: 2.6% 4.5%;
+		border-top: 1px solid #243740;
+		font-size: 0.94em;
+	}
+
+	.sessions input:checked + label + .session-detail {
+		display: block;
+	}
+
+	.session-detail span {
+		display: block;
+		min-height: 2.6em;
+	}
+
+	.session-detail span:first-child {
+		min-height: 0;
+		margin-bottom: 1.2%;
+		color: #54dbc2;
+	}
+
+	@media (max-width: 720px) {
+		.console {
+			width: 93%;
+			font-size: clamp(11px, 3.2cqw, 16px);
+		}
+
+		.sessions label {
+			padding-block: 1.3%;
+		}
+	}
+
+	@media (max-width: 370px) {
+		.console {
+			font-size: 10.5px;
+		}
+	}
+</style>
