@@ -107,6 +107,15 @@ const { html, links } = indexSections((await Astro.slots.render("default")) ?? "
 			menu.open = false;
 			heading?.focus({ preventScroll: true });
 		});
+		menu.addEventListener("focusout", (event) => {
+			if (
+				menu.open &&
+				event.relatedTarget instanceof Node &&
+				!menu.contains(event.relatedTarget)
+			) {
+				menu.open = false;
+			}
+		});
 		document.addEventListener("keydown", (event) => {
 			if (!menu.open || summary.offsetWidth === 0 || event.key !== "Escape") return;
 			event.preventDefault();

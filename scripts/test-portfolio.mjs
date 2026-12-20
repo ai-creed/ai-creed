@@ -1836,9 +1836,12 @@ async function sections() {
 						await links.nth(2).evaluate((link) => {
 							const range = document.createRange();
 							range.selectNodeContents(link);
+							const lines = [...range.getClientRects()];
+							const { top, bottom } = link.getBoundingClientRect();
 							return (
-								range.getClientRects().length > 1 &&
-								link.scrollWidth <= link.clientWidth
+								lines.length > 1 &&
+								link.scrollWidth <= link.clientWidth &&
+								lines.every((line) => line.top >= top && line.bottom <= bottom)
 							);
 						}),
 						"Long label wraps within the index",
@@ -1892,6 +1895,16 @@ async function sections() {
 						await page.locator("h1").click({ position: { x: 1, y: 1 } });
 						eq(await menuOpen(), false);
 						ok(await summary.evaluate((element) => element === document.activeElement));
+						await summary.press("Enter");
+						eq(await menuOpen(), true);
+						await links.last().focus();
+						await page.keyboard.press("Tab");
+						ok(
+							await page
+								.getByRole("link", { name: "Original heading", exact: true })
+								.evaluate((element) => element === document.activeElement),
+						);
+						eq(await menuOpen(), false, "Tabbing out closes Contents");
 					}
 					for (const i of [2, 3]) {
 						if (!desktop) await summary.click();
