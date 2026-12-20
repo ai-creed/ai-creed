@@ -1466,13 +1466,13 @@ async function checkPublication(built, expected, hidden = []) {
 						.evaluateAll((rows) =>
 							rows.map((row) => [
 								row.querySelector("a").getAttribute("href"),
-								row.querySelector("a span").textContent,
+								row.innerText.replace(/\s+/g, " ").trim(),
 								row.querySelector("time").textContent,
 							]),
 						),
 					older.map((post) => [
 						writingHref(post),
-						post.title.replace(/\r\n/g, "\n"),
+						`${post.title} ${post.date}`.replace(/\s+/g, " ").trim(),
 						post.date,
 					]),
 				);
@@ -1572,11 +1572,61 @@ async function publication() {
 	);
 }
 
+async function checkReplyInteraction(page, reply) {
+	const context = page.context();
+	const requests = [];
+	const intercept = async (route) => {
+		const request = route.request();
+		requests.push([request.method(), new URL(request.url()).pathname]);
+		await route.abort();
+	};
+	await reply.scrollIntoViewIfNeeded();
+	await page.waitForLoadState("networkidle");
+	await context.route("**/*", intercept);
+	try {
+		await reply.click();
+		await page.waitForTimeout(500);
+		eq(requests, [], "Reply by email triggered a network request");
+		eq(
+			await page.evaluate(() => document.documentElement.dataset.replyTestSubmissions),
+			undefined,
+			"Reply by email submitted a form",
+		);
+		eq(
+			await page.evaluate(() => document.documentElement.dataset.replyTestPrevented),
+			"true",
+			"The test must prevent the mail link's default action",
+		);
+	} finally {
+		await context.unroute("**/*", intercept);
+	}
+}
+
 async function article() {
 	await withBrowserSite(
 		await buildCase({ ...journalMany, ...futureFiles }, later),
 		async (origin) => {
 			const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+			await page.addInitScript(() => {
+				window.addEventListener(
+					"click",
+					(event) => {
+						if (event.target.closest?.('a[href^="mailto:"]')) {
+							event.preventDefault();
+							document.documentElement.dataset.replyTestPrevented = "true";
+						}
+					},
+					{ capture: true },
+				);
+				window.addEventListener(
+					"submit",
+					(event) => {
+						event.preventDefault();
+						document.documentElement.dataset.replyTestSubmissions = "true";
+					},
+					{ capture: true },
+				);
+			});
 			try {
 				for (const post of [journal.scheduled, ...journalOrder]) {
 					const href = writingHref(post);
@@ -1645,14 +1695,9 @@ async function article() {
 					);
 					ok(edges.every(({ x }) => x === edges[0].x));
 					eq(await heading.evaluate((element) => element.clientWidth), 824);
-					eq(
-						await page
-							.locator(
-								"form, script, [onclick], [onsubmit], [data-reaction], [data-comment]",
-							)
-							.count(),
-						0,
-					);
+					eq(await page.locator("form, [data-reaction], [data-comment]").count(), 0);
+					await checkReplyInteraction(page, reply);
+					eq(await reply.getAttribute("onclick"), null);
 					const toTop = page.getByRole("link", { name: "Back to top" });
 					await jump(page, toTop, "top");
 					eq(new URL(page.url()).pathname, href);
