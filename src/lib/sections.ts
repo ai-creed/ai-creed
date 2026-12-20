@@ -9,6 +9,17 @@ import {
 type Node = DefaultTreeAdapterTypes.Node;
 type Element = DefaultTreeAdapterTypes.Element;
 
+const ariaIdReferences = new Set([
+	"aria-activedescendant",
+	"aria-controls",
+	"aria-describedby",
+	"aria-details",
+	"aria-errormessage",
+	"aria-flowto",
+	"aria-labelledby",
+	"aria-owns",
+]);
+
 function* elements(node: Node): Iterable<Element> {
 	if ("tagName" in node) yield node;
 	if ("childNodes" in node) {
@@ -104,6 +115,11 @@ export function indexSections(source: string): {
 	});
 
 	for (const node of nodes) {
+		for (const attribute of node.attrs) {
+			if (ariaIdReferences.has(attribute.name)) {
+				attribute.value = attribute.value.replace(/\S+/g, (id) => movedIds.get(id) ?? id);
+			}
+		}
 		if (node.tagName !== "a") continue;
 		const href = attr(node, "href");
 		if (!href?.value.startsWith("#")) continue;

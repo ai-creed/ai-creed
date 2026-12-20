@@ -13,6 +13,8 @@ export type Post = {
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const timestampPattern =
 	/^(?:\d{4}|[+-]\d{6})-?\d{2}-?\d{2}T\d[^\s\[\]]*(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
+// Temporal normalizes a seconds field of 60 to 59 before comparing instants.
+const leapSecond = /T\d{2}:?\d{2}:?60/i;
 const monthFormat = new Intl.DateTimeFormat("en", {
 	month: "long",
 	year: "numeric",
@@ -29,7 +31,9 @@ function requiredString({ data, file }: Source, field: string): string {
 
 function publicationInstant(source: Source, value: string): Temporal.Instant {
 	try {
-		if (timestampPattern.test(value)) return Temporal.Instant.from(value);
+		if (timestampPattern.test(value) && !leapSecond.test(value)) {
+			return Temporal.Instant.from(value);
+		}
 	} catch {
 		// Use the same source diagnostic for invalid calendar values and missing zones.
 	}

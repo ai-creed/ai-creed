@@ -87,6 +87,7 @@ const { html, links, hasPlayer } = indexSections((await Astro.slots.render("defa
 		const menu = article.querySelector<HTMLDetailsElement>("details.contents");
 		const summary = menu?.querySelector("summary");
 		if (!menu || !summary) continue;
+		menu.dataset.enhanced = "";
 
 		const update = () => {
 			const atEnd = scrollY > 0 && prose.getBoundingClientRect().bottom <= innerHeight;
@@ -169,7 +170,7 @@ const { html, links, hasPlayer } = indexSections((await Astro.slots.render("defa
 	}
 	.index-row {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: space-between;
 		gap: 12px;
 	}
@@ -193,8 +194,18 @@ const { html, links, hasPlayer } = indexSections((await Astro.slots.render("defa
 	.contents {
 		position: relative;
 		z-index: 4;
+		min-width: 0;
+	}
+	.contents:not([data-enhanced]) {
+		flex: 0 1 332px;
+	}
+	.return-writing {
+		flex-shrink: 0;
 	}
 	summary {
+		display: flex;
+		width: fit-content;
+		margin-left: auto;
 		cursor: pointer;
 		list-style: none;
 	}
@@ -212,11 +223,13 @@ const { html, links, hasPlayer } = indexSections((await Astro.slots.render("defa
 		display: grid;
 		overflow-y: auto;
 	}
-	.contents .contents-list {
+	.contents[data-enhanced] .contents-list {
 		position: absolute;
 		top: calc(100% + 4px);
 		right: 0;
 		width: min(332px, 86vw);
+	}
+	.contents .contents-list {
 		max-height: 60dvh;
 		padding: 8px;
 		border: 1px solid #37373b;
@@ -259,6 +272,10 @@ const { html, links, hasPlayer } = indexSections((await Astro.slots.render("defa
 	}
 	.prose :global(p) {
 		margin-bottom: 1.15em;
+	}
+	.prose :global(img) {
+		max-width: 100%;
+		height: auto;
 	}
 	.prose > :global(p:first-child) {
 		color: var(--fg);

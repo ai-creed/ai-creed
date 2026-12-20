@@ -179,10 +179,15 @@ const poster = "/portfolio/mars.webp";
 		border-radius: 8px;
 	}
 
+	:global(html:has([data-mars] dialog[open])) {
+		overflow: hidden;
+		overflow-anchor: none;
+	}
+
 	dialog {
 		box-sizing: border-box;
-		width: min(calc(100% - 20px), calc(78dvh * 9 / 16 + 22px));
-		max-height: calc(100% - 20px);
+		width: min(100% - 20px, max(360px, 78dvh * 9 / 16 + 22px));
+		max-height: calc(100dvh - 20px);
 		margin: auto;
 		padding: 10px;
 		border: 1px solid #454548;
@@ -191,12 +196,18 @@ const poster = "/portfolio/mars.webp";
 		color: #fff;
 	}
 
+	dialog[open] {
+		display: flex;
+		flex-direction: column;
+	}
+
 	dialog::backdrop {
 		background: #000c;
 	}
 
 	.film-toolbar {
 		display: flex;
+		flex-shrink: 0;
 		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
@@ -208,6 +219,7 @@ const poster = "/portfolio/mars.webp";
 	video {
 		display: block;
 		width: 100%;
+		min-height: 0;
 		max-height: 78dvh;
 		aspect-ratio: 9 / 16;
 		border-radius: 7px;

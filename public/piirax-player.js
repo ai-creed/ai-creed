@@ -14,6 +14,7 @@ function initPlayer(root) {
 	let language = "en";
 	let loadedLanguage;
 	let opener;
+	let openingScroll;
 	let attempt = 0;
 
 	function playSelected() {
@@ -43,6 +44,7 @@ function initPlayer(root) {
 		video.pause();
 		dialog.close();
 		opener.focus({ preventScroll: true });
+		window.scrollTo({ top: openingScroll, behavior: "instant" });
 	}
 
 	for (const button of languageButtons) {
@@ -71,6 +73,7 @@ function initPlayer(root) {
 	for (const button of root.querySelectorAll("[data-mars-open]")) {
 		button.addEventListener("click", () => {
 			opener = button;
+			openingScroll = window.scrollY;
 			dialog.showModal();
 			playSelected();
 		});

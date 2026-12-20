@@ -68,6 +68,16 @@ async function policy() {
 	eq(month("2027-01-01T00:01:00+07:00"), "December 2026");
 	const renamed = source("one-2", { ...published, title: "Renamed title" });
 	eq(selectPosts([renamed], instant)[0].post.slug, "one-2");
+	for (const publishedAt of [
+		"2026-12-20T11:59:60Z",
+		"2026-12-20T12:00:60Z",
+		"20261220T120060.125+0000",
+	]) {
+		const bad = source("seconds", { ...published, publishedAt });
+		throws(() => selectPosts([bad], instant), /seconds\.md: publishedAt/, publishedAt);
+		const built = await rejectBuild([bad]);
+		match(built.log, /seconds\.md: publishedAt/);
+	}
 
 	for (const slug of [
 		undefined,
@@ -1196,8 +1206,69 @@ async function checkMarsPage(origin, path, options = {}) {
 	await checkMarsFullscreen(origin, path);
 }
 
+async function waitForPaint(page) {
+	await page.evaluate(
+		() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+	);
+}
+
+async function checkPlayerViewport(origin, width, height) {
+	const page = await browser.newPage({ viewport: { width, height } });
+	try {
+		await page.goto(origin);
+		const watch = page.getByRole("button", { name: "Watch", exact: true });
+		const dialog = page.getByRole("dialog");
+		await page.evaluate(() => document.fonts.ready);
+		await watch.evaluate((node) => node.scrollIntoView({ block: "center" }));
+		const before = await page.evaluate(() => scrollY);
+		for (const language of ["EN", "VI"]) {
+			await watch.click();
+			await dialog.getByRole("button", { name: language, exact: true }).click();
+			const clipped = await dialog.evaluate((root) => {
+				const box = root.getBoundingClientRect();
+				const controls = root.querySelectorAll("button, video, [data-mars-title]");
+				return [...controls]
+					.filter((node) => {
+						const rect = node.getBoundingClientRect();
+						return (
+							rect.left < box.left ||
+							rect.right > box.right ||
+							rect.top < box.top ||
+							rect.bottom > box.bottom ||
+							!rect.height
+						);
+					})
+					.map((node) => node.textContent || node.localName);
+			});
+			eq(clipped, [], `${width}×${height} ${language} dialog overflow`);
+			eq(await page.evaluate(() => scrollY), before, "Language change moved the page");
+			await page.mouse.move(2, 2);
+			await page.mouse.wheel(0, 500);
+			await waitForPaint(page);
+			eq(await page.evaluate(() => scrollY), before, "Backdrop scroll moved the page");
+			if (language === "EN") await dialog.getByRole("button", { name: "Close" }).click();
+			else await page.keyboard.press("Escape");
+			eq(await watch.evaluate((el) => [scrollY, document.activeElement === el]), [
+				before,
+				true,
+			]);
+		}
+	} finally {
+		await page.close();
+	}
+}
+
 async function player() {
-	await withBuiltSite((origin) => checkMarsPage(origin, "/"));
+	await withBuiltSite(async (origin) => {
+		for (const [width, height] of [
+			[568, 320],
+			[844, 390],
+			[390, 844],
+		]) {
+			await checkPlayerViewport(origin, width, height);
+		}
+		await checkMarsPage(origin, "/");
+	});
 }
 
 const budgetGuard = fileURLToPath(new URL("./check-homepage-budget.mjs", import.meta.url));
@@ -1323,6 +1394,7 @@ async function budget() {
 		"base.css": '@import "css/nested.css";',
 		"css/nested.css": '.example { background: url("../background.png"); }',
 		"background.png": "Background",
+		"inline.png": "Inline background",
 		"fallback.png": "Fallback",
 		"fallback/portrait.png": "No-script portrait",
 		"small.png": "Small",
@@ -1339,7 +1411,7 @@ async function budget() {
 		<link rel=icon href=/icon.png>
 		<img src=/fallback.png srcset='/small.png 1x, /large.png 2x'>
 		<noscript><img src="portrait.png"></noscript>
-		<div style='background: url(/background.png)'></div>
+		<div style='background: url(/inline.png)'></div>
 		<video preload=none poster=/poster.png src=/unused.webm></video>`;
 	const retained = await runBudget(retainedMarkup, retainedAssets);
 	eq(retained.status, 0, retained.stderr);
@@ -1772,6 +1844,10 @@ async function sectionTarget(page, id) {
 
 async function sections() {
 	const post = { slug: "sections", title: "Section navigation fixture" };
+	const short = { slug: "short", title: "Short" };
+	const shortBody = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth"]
+		.map((label) => `## ${label}\n\nText.`)
+		.join("\n\n");
 	const paragraphs = Array.from(
 		{ length: 16 },
 		(_, index) =>
@@ -1779,7 +1855,7 @@ async function sections() {
 	).join("\n\n");
 	const writing = [
 		`[Original heading](#repeat-heading) · [Original encoded heading](#vi%E1%BB%87t-nam-%C4%91%C3%A0-n%E1%BA%B5ng) · [Other anchor](#section-repeat-heading)`,
-		'<div id="section-repeat-heading">Other anchor</div>',
+		'<div id="section-repeat-heading" role="region" aria-labelledby="repeat-heading main" aria-describedby="việt-nam-đà-nẵng">Other anchor</div>',
 		paragraphs,
 		"## Repeat heading",
 		paragraphs,
@@ -1802,11 +1878,33 @@ async function sections() {
 			{
 				...journalDocument(journal.boundary, instant),
 				...journalDocument(post, instant, "sections.mdx", writing),
+				...journalDocument(short, instant, "short.md", shortBody),
 			},
 			instant,
 		),
 		async (origin) => {
 			const url = origin + writingHref(post);
+			const fallback = await browser.newPage({
+				...articleViewport(390),
+				javaScriptEnabled: false,
+			});
+			try {
+				await fallback.goto(origin + writingHref(short));
+				await fallback.locator("summary").click();
+				await fallback.getByRole("link", { name: "First" }).click();
+				await sectionTarget(fallback, "section-first");
+				ok(
+					await fallback.locator("#section-first").evaluate((node) => {
+						const { left, top, width, height } = node.getBoundingClientRect();
+						return node.contains(
+							document.elementFromPoint(left + width / 2, top + height / 2),
+						);
+					}),
+					"First heading obscured after Contents jump",
+				);
+			} finally {
+				await fallback.close();
+			}
 			for (const [width, javaScriptEnabled] of [
 				[360, true],
 				[1279, true],
@@ -1905,6 +2003,9 @@ async function sections() {
 					const ids = await headings.evaluateAll((nodes) => nodes.map(({ id }) => id));
 					eq(ids.slice(0, 2), ["section-repeat-heading-2", "section-repeat-heading-3"]);
 					eq(ids.slice(4), ["section-việt-nam-đà-nẵng", "section-main", "section-top"]);
+					const region = page.getByRole("region", { name: "Repeat heading Main" });
+					eq(await region.count(), 1);
+					eq(await region.getAttribute("aria-describedby"), ids[4]);
 					const allIds = await page
 						.locator("[id]")
 						.evaluateAll((nodes) => nodes.map(({ id }) => id));
@@ -2361,12 +2462,7 @@ async function checkTwoPlayers(origin) {
 		}
 		await checkMarsPlayback(players.last().getByRole("dialog"), origin, "en");
 		// Let queued media events run after the first request and decoder settle.
-		await page.evaluate(
-			() =>
-				new Promise((resolve) =>
-					requestAnimationFrame(() => requestAnimationFrame(resolve)),
-				),
-		);
+		await waitForPaint(page);
 		eq(
 			[
 				await first.evaluate((node) => [node.paused, node.closedPlaybackEvents]),
@@ -2383,8 +2479,30 @@ async function checkTwoPlayers(origin) {
 }
 
 async function figures() {
-	const mixed = await buildCase(figureFiles, instant);
+	const wide = { slug: "wide", title: "Ordinary Markdown image" };
+	const mixed = await buildCase(
+		{
+			...figureFiles,
+			...journalDocument(wide, instant, "wide.md", "![wide](./wide.svg)"),
+			"src/content/writing/wide.svg":
+				'<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"></svg>',
+		},
+		instant,
+	);
 	await withBrowserSite(mixed, async (origin) => {
+		for (const width of [320, 390, 1440]) {
+			const page = await browser.newPage(articleViewport(width));
+			try {
+				await page.goto(origin + writingHref(wide));
+				const image = await page.getByRole("img", { name: "wide" }).boundingBox();
+				const column = await page.locator(".prose").boundingBox();
+				eq(image.width, column.width);
+				ok(Math.abs(image.height - (image.width * 9) / 16) < 1);
+				eq(await page.evaluate(() => document.documentElement.scrollWidth), width);
+			} finally {
+				await page.close();
+			}
+		}
 		await checkFigureStacking(origin);
 		for (const width of [390, 1440]) {
 			await checkFigureArticle(origin, width);
