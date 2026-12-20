@@ -1,10 +1,11 @@
-import { deepEqual as eq, ok, throws } from "node:assert/strict";
+import { deepEqual as eq, match, ok, throws } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { hash } from "node:crypto";
+import { hash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile, readdir, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import sharp from "sharp";
 import { chromium } from "playwright";
 import { legacySnapshot, serve, visible } from "./portfolio-browser.mjs";
@@ -1172,7 +1173,181 @@ async function player() {
 	await withBuiltSite((origin) => checkMarsPage(origin, "/"));
 }
 
-const groups = { policy, collection, assets, shell, legacy, work, sessions, player };
+const budgetGuard = fileURLToPath(new URL("./check-homepage-budget.mjs", import.meta.url));
+const playerURL = "/piirax-player.js";
+const playerTag = `<script src="${playerURL}"></script>`;
+
+async function runBudget(body, assets) {
+	const root = await mkdtemp(join(process.env.PORTFOLIO_TEST_ROOT, "budget-"));
+	const dist = join(root, "dist");
+	const html = `<!doctype html><html><head><title>Budget</title></head><body>${body}</body></html>`;
+	for (const [file, contents] of Object.entries({ ...assets, "index.html": html })) {
+		const path = join(dist, file);
+		await mkdir(dirname(path), { recursive: true });
+		await writeFile(path, contents);
+	}
+	const { error, status, stdout, stderr } = spawnSync(process.execPath, [budgetGuard], {
+		cwd: root,
+		encoding: "utf8",
+	});
+	if (error) throw error;
+	return { html, status, stdout, stderr };
+}
+
+async function budget() {
+	const js = "/* Player fixture */";
+	const assets = { "piirax-player.js": js };
+	for (const tag of [
+		playerTag,
+		`<script src='${playerURL}'></script>`,
+		`<script src=${playerURL}></script>`,
+	]) {
+		const { html, status, stdout, stderr } = await runBudget(tag, assets);
+		eq(status, 0, `${tag}\n${stderr}`);
+		const playerRows = [...stdout.matchAll(/^\s*(\d+) {2}\/piirax-player\.js$/gm)].map((row) =>
+			Number(row[1]),
+		);
+		const total = Number(stdout.match(/^\s*(\d+) {2}TOTAL \(limit 262144\)$/m)?.[1]);
+		eq(playerRows, [gzipSync(js).length]);
+		eq(total, gzipSync(html).length + gzipSync(js).length);
+		match(stdout, /check:budget ok/);
+	}
+
+	const contract = /exactly one empty <script> with src="\/piirax-player\.js"/;
+	for (const [name, markup, files, diagnostic] of [
+		["absent tag", "", assets, contract],
+		["script in template only", `<template>${playerTag}</template>`, assets, contract],
+		["script in noscript only", `<noscript>${playerTag}</noscript>`, assets, contract],
+		["missing script", playerTag, {}, /referenced but missing from dist: \/piirax-player\.js/],
+		["duplicate tag", playerTag.repeat(2), assets, contract],
+		["inline alone", "<script>void 0</script>", assets, contract],
+		["inline beside player", `${playerTag}<script>void 0</script>`, assets, contract],
+		["body inside src tag", `<script src=${playerURL}>void 0</script>`, assets, contract],
+		[
+			"alternate local script",
+			"<script src='/alternate.js'></script>",
+			{ ...assets, "alternate.js": js },
+			contract,
+		],
+		["query suffix", `<script src=${playerURL}?v=1></script>`, assets, contract],
+		[
+			"remote script",
+			`<script src='https://example.com${playerURL}'></script>`,
+			assets,
+			/external automatically fetched resources are forbidden: https:\/\/example\.com\/piirax-player\.js/,
+		],
+		[
+			"external image",
+			`${playerTag}<img src='https://example.com/image.png'>`,
+			assets,
+			/external automatically fetched resources are forbidden: https:\/\/example\.com\/image\.png/,
+		],
+		[
+			"missing image",
+			`${playerTag}<img src=/image.png>`,
+			assets,
+			/referenced but missing from dist: \/image\.png/,
+		],
+		[
+			"event handler",
+			`${playerTag}<button onClick='void 0'>Click</button>`,
+			assets,
+			/inline event handler.*onclick/,
+		],
+		[
+			"modulepreload",
+			`${playerTag}<link href=/alternate.js rel='modulepreload'>`,
+			{ ...assets, "alternate.js": js },
+			/additional script load.*modulepreload/,
+		],
+		[
+			"script preload",
+			`${playerTag}<link rel=preload as=script href=/alternate.js>`,
+			{ ...assets, "alternate.js": js },
+			/additional script load.*preload/,
+		],
+	]) {
+		const { status, stderr } = await runBudget(markup, files);
+		eq(status, 1, name);
+		match(stderr, diagnostic, name);
+	}
+
+	const retainedAssets = {
+		...assets,
+		"base.css": '@import "css/nested.css";',
+		"css/nested.css": '.example { background: url("../background.png"); }',
+		"background.png": "Background",
+		"fallback.png": "Fallback",
+		"small.png": "Small",
+		"large.png": randomBytes(1024),
+		"poster.png": "Poster",
+		"font.woff2": "Font",
+		"favicon.ico": "Default icon",
+		"icon.png": "Linked icon",
+		"unused.webm": "Media fetched only on demand",
+	};
+	const retainedMarkup = `${playerTag}
+		<link href='/base.css' rel=stylesheet>
+		<link rel=preload href=/font.woff2 as=font>
+		<link rel=icon href=/icon.png>
+		<img src=/fallback.png srcset='/small.png 1x, /large.png 2x'>
+		<div style='background: url(/background.png)'></div>
+		<video preload=none poster=/poster.png src=/unused.webm></video>`;
+	const retained = await runBudget(retainedMarkup, retainedAssets);
+	eq(retained.status, 0, retained.stderr);
+	const expectedRows = Object.entries({ ...retainedAssets, "index.html": retained.html })
+		.filter(([file]) => !["small.png", "unused.webm"].includes(file))
+		.map(([file, contents]) => [`/${file}`, gzipSync(contents).length]);
+	const retainedRows = [...retained.stdout.matchAll(/^\s*(\d+) {2}(\/\S+)$/gm)].map(
+		([, size, file]) => [file, Number(size)],
+	);
+	eq(retainedRows.sort(), expectedRows.sort());
+
+	const largeJs = `/* ${randomBytes(32_000).toString("base64")} */`;
+	const filler = `<!-- ${randomBytes(248_000).toString("base64")} -->`;
+	const { html, status, stderr } = await runBudget(playerTag + filler, {
+		"piirax-player.js": largeJs,
+	});
+	const htmlGzip = gzipSync(html).length;
+	const total = htmlGzip + gzipSync(largeJs).length;
+	ok(htmlGzip <= 262_144 && total > 262_144, `html=${htmlGzip}, total=${total}`);
+	eq(status, 1);
+	match(stderr, new RegExp(`${total} > 262144 bytes gzip`));
+
+	await withBuiltSite(async (origin, dist) => {
+		const script = await readFile(join(dist, playerURL), "utf8");
+		ok(!/\bimport\s*(?:[({*.'"]|[\w$])/.test(script), "The player imports another module");
+		ok(
+			!/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource)\b/.test(script),
+			"Unexpected network API in the player",
+		);
+		match(script, /document\.querySelectorAll\("\[data-mars\]"\)\.forEach\(initPlayer\)/);
+		const page = await browser.newPage();
+		try {
+			const scriptRequests = [];
+			page.on("request", (request) => {
+				if (request.resourceType() === "script")
+					scriptRequests.push(request.url().replace(origin, ""));
+			});
+			await page.goto(`${origin}/`, { waitUntil: "networkidle" });
+			eq(scriptRequests, [playerURL]);
+			const sessions = page.getByRole("radiogroup", { name: "Choose a session" });
+			const session = sessions.getByRole("radio").nth(1);
+			await sessions.locator("label").nth(1).click();
+			ok(await session.isChecked());
+			const mars = page.locator("[data-mars]");
+			await mars.getByRole("button", { name: "Watch", exact: true }).click();
+			await checkMarsPlayback(mars.getByRole("dialog"), origin, "en");
+			await page.keyboard.press("Escape");
+			await page.waitForLoadState("networkidle");
+			eq(scriptRequests, [playerURL]);
+		} finally {
+			await page.close();
+		}
+	});
+}
+
+const groups = { policy, collection, assets, shell, legacy, work, sessions, player, budget };
 const names = process.argv.slice(2);
 await withTestRoot(async (root) => {
 	if (names[0] === "--force-failure") {

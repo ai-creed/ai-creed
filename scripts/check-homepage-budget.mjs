@@ -1,20 +1,19 @@
-// Homepage initial-transfer budget (spec §9/§10): document + every automatically
+// Homepage initial-transfer budget: document + every automatically
 // fetched subresource — stylesheets, preload targets, icons (plus /favicon.ico if
 // present), images and video posters; srcset counts its LARGEST candidate so the
 // measurement upper-bounds real transfer on every device. Only preload="none"
 // media payloads are excluded. gzip via Node zlib defaults. Ceiling: 262,144 bytes
-// (256 KiB — raised 2026-07-29 for the real hero-tour poster, spec §8).
-// Zero-JS (spec §7.3): any <script> tag on the homepage fails the check outright;
-// script src / modulepreload resources are still counted so the budget stays an
-// upper bound even if that rule is ever relaxed. External (cross-origin) auto-
-// fetched resources cannot be measured from dist, so they are forbidden outright.
+// (256 KiB). The one allowed script, /piirax-player.js, counts toward the budget.
+// External resources cannot be measured from dist, so they are forbidden.
 // Relative URLs resolve against the referencing document or stylesheet.
 // CSS is traversed recursively, including quoted @import chains, and inline
 // <style> elements / style attributes are scanned with the same resolver.
 import { readFileSync, existsSync } from "node:fs";
 import { gzipSync } from "node:zlib";
+import { parse } from "parse5";
 
 const LIMIT = 262_144;
+const PLAYER = "/piirax-player.js";
 const html = readFileSync("dist/index.html", "utf8");
 const urls = new Set();
 
@@ -32,24 +31,52 @@ const take = (u, basePath = "/index.html") => {
 	urls.add(new URL(u, `https://local${basePath}`).pathname);
 };
 
-for (const [, rel, href] of html.matchAll(/<link\b[^>]*rel="([^"]+)"[^>]*href="([^"]+)"[^>]*>/gi)) {
-	if (/stylesheet|preload|icon|apple-touch-icon/i.test(rel)) take(href);
+function* elements(node, inTemplate = false) {
+	if (node.tagName) yield { node, inTemplate };
+	for (const child of node.childNodes ?? []) yield* elements(child, inTemplate);
+	if (node.content) yield* elements(node.content, true);
 }
-for (const [, href, rel] of html.matchAll(/<link\b[^>]*href="([^"]+)"[^>]*rel="([^"]+)"[^>]*>/gi)) {
-	if (/stylesheet|preload|icon|apple-touch-icon/i.test(rel)) take(href);
+
+const scripts = [];
+const handlers = [];
+const scriptLoads = [];
+const srcsets = [];
+const cssCarriers = [];
+for (const { node, inTemplate } of elements(parse(html))) {
+	const attrs = new Map(node.attrs.map(({ name, value }) => [name, value]));
+	for (const name of attrs.keys()) {
+		if (name.startsWith("on")) handlers.push(`${node.tagName}[${name}]`);
+	}
+	if (node.tagName === "script") {
+		const src = attrs.get("src");
+		const active = !inTemplate && node.namespaceURI === "http://www.w3.org/1999/xhtml";
+		scripts.push({ src, empty: node.childNodes.length === 0, active });
+		if (src !== PLAYER && /^(?:https?:)?\/\//i.test(src?.trim())) take(src.trim());
+	}
+	if (node.tagName === "link") {
+		const rel = (attrs.get("rel") ?? "").toLowerCase();
+		const tokens = rel.split(/\s+/);
+		if (
+			tokens.includes("modulepreload") ||
+			(tokens.includes("preload") && attrs.get("as")?.toLowerCase() === "script")
+		) {
+			scriptLoads.push(rel);
+		}
+		if (/stylesheet|preload|icon|apple-touch-icon/i.test(rel)) take(attrs.get("href"));
+	}
+	// Include the fallback and the largest srcset candidate to upper-bound transfer.
+	if (node.tagName === "img") take(attrs.get("src"));
+	if (node.tagName === "video") take(attrs.get("poster"));
+	if (attrs.get("srcset")) srcsets.push(attrs.get("srcset"));
+	if (attrs.has("style")) cssCarriers.push(attrs.get("style"));
+	if (node.tagName === "style")
+		cssCarriers.push(node.childNodes.map((child) => child.value ?? "").join(""));
 }
-// an image's fallback src counts IN ADDITION to its largest srcset candidate —
-// intentionally conservative; the measurement stays an upper bound
-for (const [, src] of html.matchAll(/<img\b[^>]*src="([^"]+)"/gi)) take(src);
-for (const [, poster] of html.matchAll(/<video\b[^>]*poster="([^"]+)"/gi)) take(poster);
-const scriptTags = [...html.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]);
-for (const [, src] of html.matchAll(/<script\b[^>]*src="([^"]+)"/gi)) take(src);
-for (const [, href] of html.matchAll(
-	/<link\b[^>]*rel="modulepreload"[^>]*href="([^"]+)"[^>]*>/gi,
-)) {
-	take(href);
-}
-for (const [, srcset] of html.matchAll(/srcset="([^"]+)"/gi)) {
+const [script] = scripts;
+const validScript = scripts.length === 1 && script.src === PLAYER && script.empty && script.active;
+if (validScript) take(script.src);
+
+for (const srcset of srcsets) {
 	// EVERY candidate is classified — external ones are forbidden, local ones are
 	// resolved; only the LARGEST existing local candidate counts toward the total.
 	const candidates = srcset.split(",").map((c) => c.trim().split(/\s+/)[0]);
@@ -85,17 +112,7 @@ const scanCssText = (cssText, basePath) => {
 	for (const [, , u] of cssText.matchAll(/url\((["']?)([^)"']+)\1\)/g)) take(u, basePath);
 	for (const [, , u] of cssText.matchAll(/@import\s+(["'])([^"']+)\1/g)) take(u, basePath);
 };
-const unescapeAttr = (s) =>
-	s
-		.replace(/&quot;/g, '"')
-		.replace(/&#39;/g, "'")
-		.replace(/&amp;/g, "&");
-for (const [, cssText] of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
-	scanCssText(cssText, "/index.html");
-}
-for (const [, cssText] of html.matchAll(/\bstyle="([^"]*)"/gi)) {
-	scanCssText(unescapeAttr(cssText), "/index.html");
-}
+for (const cssText of cssCarriers) scanCssText(cssText, "/index.html");
 const cssQueue = [...urls].filter((u) => u.endsWith(".css"));
 const cssSeen = new Set(cssQueue);
 while (cssQueue.length) {
@@ -134,9 +151,21 @@ if (external.length) {
 	);
 	process.exit(1);
 }
-if (scriptTags.length) {
+if (!validScript) {
 	console.error(
-		`check:budget FAILED — zero-JS contract: ${scriptTags.length} <script> tag(s) on the homepage (first: ${scriptTags[0]})`,
+		`check:budget FAILED — homepage requires exactly one empty <script> with src="${PLAYER}" (found ${scripts.length} script tag(s))`,
+	);
+	process.exit(1);
+}
+if (handlers.length) {
+	console.error(
+		`check:budget FAILED — inline event handlers are forbidden: ${handlers.join(", ")}`,
+	);
+	process.exit(1);
+}
+if (scriptLoads.length) {
+	console.error(
+		`check:budget FAILED — additional script loads are forbidden: ${scriptLoads.join(", ")}`,
 	);
 	process.exit(1);
 }

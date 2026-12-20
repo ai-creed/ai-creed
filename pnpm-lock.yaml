@@ -54,6 +54,9 @@ importers:
             eslint-plugin-astro:
                 specifier: ^1.7.0
                 version: 1.7.0(eslint@10.6.0)
+            parse5:
+                specifier: ^7.3.0
+                version: 7.3.0
             playwright:
                 specifier: 1.62.0
                 version: 1.62.0
