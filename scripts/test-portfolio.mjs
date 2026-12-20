@@ -925,10 +925,17 @@ async function checkMarsVisit(page, origin, path, { trigger, first, keyboard, es
 		for (const action of ["play", "pause"]) {
 			const method = HTMLMediaElement.prototype[action];
 			HTMLMediaElement.prototype[action] = function (...args) {
-				if (this.closest("[data-mars]")) {
-					window.marsCalls.push([action, this.getAttribute("src"), this.currentTime]);
-				}
-				return method.apply(this, args);
+				if (!this.closest("[data-mars]")) return method.apply(this, args);
+				const source = this.getAttribute("src");
+				const before = this.currentTime;
+				const result = method.apply(this, args);
+				// Native pause finalizes the media clock before the close handler continues.
+				window.marsCalls.push([
+					action,
+					source,
+					action === "pause" ? this.currentTime : before,
+				]);
+				return result;
 			};
 		}
 	});
@@ -990,10 +997,16 @@ async function checkMarsVisit(page, origin, path, { trigger, first, keyboard, es
 		() => document.querySelector("[data-mars] video").currentTime >= 0.25,
 	);
 	await dismiss();
-	const pausedAt = await video.evaluate((node) => node.currentTime);
+	const [pauseAction, pausedSrc, pausedAt] = await page.evaluate(() => window.marsCalls.at(-1));
+	eq([pauseAction, pausedSrc], ["pause", secondSrc]);
+	ok(pausedAt >= 0.25, "The clip should have advanced before dismissal");
 	await activate(opener);
 	await checkMarsPlayback(dialog, origin, second);
-	eq(await page.evaluate(() => window.marsCalls.at(-1)), ["play", secondSrc, pausedAt]);
+	eq(
+		await page.evaluate(() => window.marsCalls.at(-1)),
+		["play", secondSrc, pausedAt],
+		"Playback should resume at the recorded pause time",
+	);
 	await video.evaluate((node) => {
 		node.currentTime = node.duration - 0.15;
 	});
