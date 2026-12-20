@@ -54,6 +54,10 @@ async function scan(page, context) {
 	eq(seriousOrCritical, [], context);
 }
 
+function targetArea(el, radio) {
+	return radio ? el.locator("xpath=following-sibling::label[1]") : el;
+}
+
 async function targets(scope, context, legacy) {
 	for (const el of await scope.locator(targetSelector).all()) {
 		const kind = await el.evaluate((node) => {
@@ -62,7 +66,7 @@ async function targets(scope, context, legacy) {
 			return node.localName;
 		});
 		if (legacy && kind === "paragraph") continue;
-		const hit = kind === "radio" ? el.locator("xpath=following-sibling::label[1]") : el;
+		const hit = targetArea(el, kind === "radio");
 		if (!(await hit.count()) || !(await hit.evaluate(visible))) continue;
 		const { width, height } = await hit.boundingBox();
 		const label = normalizeText(await hit.innerText());
@@ -74,15 +78,22 @@ async function targets(scope, context, legacy) {
 }
 
 async function visibleFocus(el, context, radio = false) {
-	const focus = await el.evaluate((node, visual) => {
-		const ring = visual ? node.labels[0] : node;
+	const focus = await el.evaluate(
+		(node) => node === document.activeElement && node.matches(":focus-visible"),
+	);
+	const target = targetArea(el, radio);
+	const outline = await target.evaluate((ring) => {
 		const style = getComputedStyle(ring);
-		return [
-			node === document.activeElement && node.matches(":focus-visible"),
-			style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0,
-		];
-	}, radio);
-	eq(focus, [true, true], `${context}: visible keyboard focus`);
+		if (style.outlineStyle === "none" || parseFloat(style.outlineWidth) <= 0) return false;
+		// Canvas resolves alpha for all browser-supported CSS color formats.
+		const canvas = document.createElement("canvas");
+		canvas.width = canvas.height = 1;
+		const pixel = canvas.getContext("2d");
+		pixel.fillStyle = style.outlineColor;
+		pixel.fillRect(0, 0, 1, 1);
+		return pixel.getImageData(0, 0, 1, 1).data[3] > 0;
+	});
+	ok(focus && outline && (await target.evaluate(visible)), `${context}: visible keyboard focus`);
 }
 
 async function exercise(page, validate, context) {
@@ -124,11 +135,15 @@ async function exercise(page, validate, context) {
 async function stableSnapshot(page) {
 	const headings = await page.getByRole("heading").allInnerTexts();
 	const links = (await visibleLinks(page)).filter(([, href]) => !mediaPath.test(href));
-	const paragraphs = await page.locator("main p").allInnerTexts();
+	const paragraphs = [];
+	for (const paragraph of await page.locator("main p").all()) {
+		if (await paragraph.evaluate(visible))
+			paragraphs.push(normalizeText(await paragraph.innerText()));
+	}
 	return {
 		headings: headings.map(normalizeText),
 		links,
-		paragraphs: paragraphs.map(normalizeText),
+		paragraphs,
 	};
 }
 
@@ -165,7 +180,8 @@ async function checkReducedMotion(page, context) {
 	eq(motion, [], `${context}: reduced motion`);
 }
 
-async function checkNative(page, route, context) {
+async function checkNative(page, route, context, phone) {
+	if (phone) await targets(page, context, false);
 	const fallback = page.locator("[data-mars-links]");
 	for (const group of await fallback.all()) {
 		eq(await visibleLinks(group), [
@@ -185,6 +201,7 @@ async function checkNative(page, route, context) {
 		await summary.focus();
 		await page.keyboard.press("Enter");
 		ok(await summary.evaluate((el) => el.parentElement.open), context);
+		if (phone) await targets(summary.locator(".."), context, false);
 		if (await summary.evaluate((el) => el.closest("details").matches(".contents"))) {
 			const section = page.locator(".contents a").first();
 			const href = await section.getAttribute("href");
@@ -245,7 +262,7 @@ async function checkPortfolioAccess(browser, page, origin, route, viewport, vali
 		eq(scroll[0], scroll[1], `${context}: jump should settle without animation`);
 		await loadWithoutMedia(native, origin, route);
 		eq(await stableSnapshot(native), snapshot, `${context}: disabled-script text and links`);
-		await checkNative(native, route, context);
+		await checkNative(native, route, `${context}: disabled-script`, viewport.width <= 390);
 	} finally {
 		await reduced.close();
 		await native.close();

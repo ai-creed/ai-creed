@@ -2425,8 +2425,7 @@ async function guardBuilds() {
 	return guardFixtures;
 }
 
-async function mutateHome(dist, change, run) {
-	const path = join(dist, "index.html");
+async function mutateHtml(path, change, run) {
 	const html = await readFile(path, "utf8");
 	const changed = change(html);
 	ok(changed !== html, "Mutation must change the built document");
@@ -2674,7 +2673,7 @@ async function layout() {
 			/about/i,
 		],
 	]) {
-		await mutateHome(single.dist, change, () =>
+		await mutateHtml(join(single.dist, "index.html"), change, () =>
 			rejects(() => checkCopy(single.dist, [journal.scheduled.slug]), diagnostic, name),
 		);
 	}
@@ -2736,6 +2735,37 @@ async function layout() {
 async function access() {
 	const { checkA11y } = await import("./check-a11y.mjs");
 	const [single, multiple] = await guardBuilds();
+	const nativeMutations = [
+		[
+			figurePaths.text,
+			"<noscript><style>.prose p { opacity: 0 }</style></noscript>",
+			/disabled-script text and links/,
+		],
+		[
+			figurePaths.mixed,
+			"<noscript><style>[data-mars-links] a[hreflang=vi] { height: 24px !important; min-height: 0 !important; padding-block: 0 !important }</style></noscript>",
+			/disabled-script.*under 44×44.*VI/,
+		],
+		[
+			"/",
+			"<style>.sessions input:focus-visible + label { outline-color: transparent !important }</style>",
+			/visible keyboard focus/,
+		],
+	];
+	const results = await Promise.allSettled(
+		nativeMutations.map(([route, injected, diagnostic]) =>
+			mutateHtml(
+				join(multiple.dist, route, "index.html"),
+				(html) => html.replace("</head>", injected + "</head>"),
+				() => rejects(() => checkA11y(multiple.dist, [route]), diagnostic, route),
+			),
+		),
+	);
+	eq(
+		results.flatMap((result) => (result.status === "rejected" ? [result.reason.message] : [])),
+		[],
+		"Disabled-script and focus mutations must fail independently",
+	);
 	await checkA11y(productionDist, [
 		"/",
 		"/projects/phingoo/",
@@ -2754,8 +2784,8 @@ async function access() {
 			/pre-interaction media/,
 		],
 	]) {
-		await mutateHome(
-			single.dist,
+		await mutateHtml(
+			join(single.dist, "index.html"),
 			(html) => html.replace("</main>", injected + "</main>"),
 			() => rejects(() => checkA11y(single.dist, ["/"]), diagnostic, name),
 		);
