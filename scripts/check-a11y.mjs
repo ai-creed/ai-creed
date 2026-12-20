@@ -128,6 +128,11 @@ async function exercise(page, validate, context) {
 		await visibleFocus(page.locator("dialog[open] :focus"), `${context}: dialog`);
 		await page.keyboard.press("Escape");
 		await dialog.waitFor({ state: "hidden" });
+		// Chromium can restore focus before the queued close handler moves the still back
+		// and refocuses this opener, stealing the next trigger's keyboard input.
+		if (await trigger.evaluate((node) => node.matches("[data-figure-open]"))) {
+			await trigger.locator("..").locator("[data-figure-still]").waitFor({ timeout: 2000 });
+		}
 		await trigger.and(page.locator(":focus")).waitFor({ timeout: 2000 });
 	}
 }

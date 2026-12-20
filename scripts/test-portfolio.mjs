@@ -2752,20 +2752,13 @@ async function access() {
 			/visible keyboard focus/,
 		],
 	];
-	const results = await Promise.allSettled(
-		nativeMutations.map(([route, injected, diagnostic]) =>
-			mutateHtml(
-				join(multiple.dist, route, "index.html"),
-				(html) => html.replace("</head>", injected + "</head>"),
-				() => rejects(() => checkA11y(multiple.dist, [route]), diagnostic, route),
-			),
-		),
-	);
-	eq(
-		results.flatMap((result) => (result.status === "rejected" ? [result.reason.message] : [])),
-		[],
-		"Disabled-script and focus mutations must fail independently",
-	);
+	for (const [route, injected, diagnostic] of nativeMutations) {
+		await mutateHtml(
+			join(multiple.dist, route, "index.html"),
+			(html) => html.replace("</head>", injected + "</head>"),
+			() => rejects(() => checkA11y(multiple.dist, [route]), diagnostic),
+		);
+	}
 	await checkA11y(productionDist, [
 		"/",
 		"/projects/phingoo/",
