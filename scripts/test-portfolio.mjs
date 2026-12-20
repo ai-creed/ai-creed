@@ -2062,6 +2062,22 @@ async function checkStillFigure(page, { kind, label, caption, alternative }) {
 	if (kind === "diagram") ok(await still.getByText(alternative, { exact: true }).isVisible());
 	else ok(await still.getByRole("img", { name: alternative, exact: true }).isVisible());
 	const original = await still.elementHandle();
+	const diagramSize = () =>
+		still
+			.locator("li")
+			.first()
+			.evaluate((node) => {
+				const bounds = node.getBoundingClientRect();
+				return {
+					text: Number.parseFloat(getComputedStyle(node).fontSize),
+					title: Number.parseFloat(
+						getComputedStyle(node.querySelector("strong")).fontSize,
+					),
+					width: bounds.width,
+					height: bounds.height,
+				};
+			});
+	const originalSize = kind === "diagram" ? await diagramSize() : null;
 	const overlapsIndex = (target) =>
 		target.evaluate((node) => {
 			const rail = document.querySelector(".rail nav");
@@ -2080,6 +2096,13 @@ async function checkStillFigure(page, { kind, label, caption, alternative }) {
 		} else await trigger.click();
 		await dialog.waitFor({ state: "visible" });
 		ok(await original.evaluate((node) => node.closest("dialog").open));
+		if (originalSize) {
+			const enlarged = await diagramSize();
+			ok(enlarged.text > originalSize.text, "Diagram zoom enlarges body text");
+			ok(enlarged.title > originalSize.title, "Diagram zoom enlarges node titles");
+			const axis = page.viewportSize().width <= 800 ? "height" : "width";
+			ok(enlarged[axis] > originalSize[axis], `Diagram zoom increases node ${axis}`);
+		}
 		eq(await overlapsIndex(dialog), false);
 		ok(
 			await dialog.evaluate((node) => {
@@ -2092,7 +2115,16 @@ async function checkStillFigure(page, { kind, label, caption, alternative }) {
 				);
 			}),
 		);
-		if (kind !== "diagram" || page.viewportSize().width <= 400) {
+		if (kind === "diagram" && page.viewportSize().width > 800) {
+			const scrollArea = dialog.locator("[data-figure-zoom-content]");
+			ok(await scrollArea.evaluate((node) => node.scrollWidth > node.clientWidth));
+			await scrollArea.hover();
+			await page.mouse.wheel(200, 0);
+			await page.waitForFunction(
+				(node) => node.scrollLeft > 0,
+				await scrollArea.elementHandle(),
+			);
+		} else {
 			const scrollArea = dialog.locator("[data-figure-zoom-content]");
 			ok(await scrollArea.evaluate((node) => node.scrollHeight > node.clientHeight));
 			await scrollArea.hover();
@@ -2240,35 +2272,75 @@ async function checkFiguresWithoutScript(origin, width) {
 
 async function checkTwoPlayers(origin) {
 	const page = await browser.newPage();
+	page.setDefaultTimeout(8000);
 	const pending = Promise.withResolvers();
 	try {
 		await page.route("**/mars-vi.webm", async (route) => {
 			await pending.promise;
-			await route.continue();
+			const headers = await route.request().allHeaders();
+			const openRange = /^bytes=(\d+)-$/.exec(headers.range);
+			if (openRange) {
+				const start = Number(openRange[1]);
+				// A paused decoder can stop consuming an open-ended response indefinitely.
+				headers.range = `bytes=${start}-${start + 65535}`;
+			}
+			await route.continue({ headers });
 		});
 		await page.goto(origin + figurePaths.twoPlayers);
 		const players = page.locator("[data-mars]");
+		const first = players.first().locator("video");
 		await players.first().getByRole("button", { name: "Watch" }).click();
 		const dialog = players.first().getByRole("dialog");
 		await checkMarsPlayback(dialog, origin, "en");
-		await Promise.all([
+		const [request] = await Promise.all([
 			page.waitForRequest(`${origin}/portfolio/mars-vi.webm`),
 			dialog.getByRole("button", { name: "VI", exact: true }).click(),
 		]);
-		await dialog.getByRole("button", { name: "Close", exact: true }).click();
-		await players.last().getByRole("button", { name: "Watch" }).click();
-		pending.resolve();
+		await Promise.all([
+			Promise.race(
+				["requestfinished", "requestfailed"].map((event) =>
+					page.waitForEvent(event, { predicate: (candidate) => candidate === request }),
+				),
+			),
+			(async () => {
+				await dialog.getByRole("button", { name: "Close", exact: true }).click();
+				await first.evaluate((video) => {
+					video.closedPlaybackEvents = [];
+					for (const name of ["canplay", "error"]) {
+						video.addEventListener(name, () => (video.closedMediaSettled = true), {
+							once: true,
+						});
+					}
+					for (const name of ["play", "playing"]) {
+						video.addEventListener(name, () => video.closedPlaybackEvents.push(name));
+					}
+				});
+				await players.last().getByRole("button", { name: "Watch" }).click();
+				pending.resolve();
+			})(),
+		]);
+		if (!request.failure()) {
+			await page.waitForFunction(
+				(video) => video.closedMediaSettled,
+				await first.elementHandle(),
+			);
+		}
 		await checkMarsPlayback(players.last().getByRole("dialog"), origin, "en");
+		// Let queued media events run after the first request and decoder settle.
+		await page.evaluate(
+			() =>
+				new Promise((resolve) =>
+					requestAnimationFrame(() => requestAnimationFrame(resolve)),
+				),
+		);
 		eq(
 			[
-				await players
-					.first()
-					.locator("video")
-					.evaluate((node) => node.paused),
+				await first.evaluate((node) => [node.paused, node.closedPlaybackEvents]),
 				await players.last().locator("dialog").getAttribute("lang"),
 				await page.locator(articlePlayerScript).count(),
 			],
-			[true, "en", 1],
+			[[true, []], "en", 1],
+			"The closed player stays paused after its pending media settles",
 		);
 	} finally {
 		pending.resolve();
@@ -2283,9 +2355,11 @@ async function figures() {
 		for (const width of [390, 1440]) {
 			await checkFigureArticle(origin, width);
 			await checkFiguresWithoutScript(origin, width);
-			await checkMarsPage(origin, figurePaths.mixed, articleViewport(width));
 		}
 		await checkTwoPlayers(origin);
+		for (const width of [390, 1440]) {
+			await checkMarsPage(origin, figurePaths.mixed, articleViewport(width));
+		}
 		const media = spawnSync("pnpm", ["run", "check:media"], {
 			cwd: mixed.root,
 			encoding: "utf8",

@@ -226,6 +226,18 @@ const { kind, caption, label } = Astro.props;
 	figure:not([data-kind="diagram"]) .zoom-content .still {
 		min-width: 1040px;
 	}
+	[data-kind="diagram"] .zoom-content .still :global(li) {
+		padding: 18px;
+		font-size: 20px;
+	}
+	[data-kind="diagram"] .zoom-content .still :global(strong) {
+		font-size: 23px;
+	}
+	@media (min-width: 801px) {
+		[data-kind="diagram"] .zoom-content .still {
+			min-width: 1100px;
+		}
+	}
 	@media (min-width: 1280px) {
 		figure:not([data-kind="video"]) {
 			margin-right: calc(-1 * clamp(14px, 12vw - 138px, 44px));
