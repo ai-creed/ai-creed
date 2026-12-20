@@ -9,8 +9,8 @@ const registration = "writingLoader(() => new Date().toISOString())";
 let caseNumber = 0;
 
 export async function withTestRoot(run, enclosingRoot) {
-	const root = enclosingRoot ?? (await mkdtemp("/tmp/pf-"));
 	const previous = process.env.PORTFOLIO_TEST_ROOT;
+	const root = enclosingRoot ?? (await mkdtemp(join(previous ?? "/tmp", "pf-")));
 	process.env.PORTFOLIO_TEST_ROOT = root;
 	try {
 		return await run(root);

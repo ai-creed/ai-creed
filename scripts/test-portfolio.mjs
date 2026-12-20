@@ -2,7 +2,7 @@ import { deepEqual as eq, ok, throws } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildCase, withTestRoot } from "./portfolio-fixtures.mjs";
 
@@ -38,6 +38,7 @@ async function policy() {
 		source("b", published),
 		source("a", { ...published, publishedAt: "2026-12-20T19:00:00+07:00" }),
 		source("older", { ...published, publishedAt: "2026-12-20T11:59:59Z" }),
+		source("0-older", { ...published, publishedAt: "2026-12-20T20:00:00+09:00" }),
 		source("later", { ...published, publishedAt: later }),
 		source("unflagged", { ...published, published: undefined }),
 		source("draft"),
@@ -46,7 +47,7 @@ async function policy() {
 	for (const input of [files, [...files].reverse()]) {
 		eq(
 			selectPosts(input, instant).map(({ post }) => post.slug),
-			["a", "b", "older"],
+			["a", "b", "older", "0-older"],
 		);
 	}
 	eq(month("2027-01-01T00:01:00+07:00"), "December 2026");
@@ -179,7 +180,7 @@ async function collection() {
 	await checkCollection(await buildCase(probe, instant), []);
 }
 
-function checkForcedFailureCleanup() {
+function checkForcedFailureCleanup(root) {
 	const child = spawnSync(
 		process.execPath,
 		["--experimental-strip-types", fileURLToPath(import.meta.url), "--force-failure"],
@@ -189,7 +190,8 @@ function checkForcedFailureCleanup() {
 	const path = child.stdout.trim();
 	eq(child.status, 1, child.stderr);
 	ok(child.stderr.includes("forced test failure"), child.stderr);
-	ok(path.startsWith("/tmp/pf-") && !existsSync(path), path);
+	eq(dirname(path), root);
+	ok(!existsSync(path), path);
 }
 
 const groups = { policy, collection };
@@ -199,7 +201,7 @@ await withTestRoot(async (root) => {
 		console.log(root);
 		throw new Error("forced test failure");
 	}
-	checkForcedFailureCleanup();
+	checkForcedFailureCleanup(root);
 	for (const name of names.length ? names : Object.keys(groups)) {
 		ok(Object.hasOwn(groups, name), `Unknown portfolio test group: ${name}`);
 		try {
