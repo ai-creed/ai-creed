@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -7,6 +7,152 @@ const checkout = fileURLToPath(new URL("../", import.meta.url));
 const writing = "src/content/writing";
 const registration = "writingLoader(() => new Date().toISOString())";
 let caseNumber = 0;
+
+export const instant = "2026-12-20T12:00:00Z";
+export const later = "2026-12-20T12:00:01Z";
+export const published = {
+	title: "A post",
+	excerpt: "An excerpt",
+	published: true,
+	publishedAt: instant,
+};
+
+export function source(slug, data = {}, file = `${slug}.md`) {
+	return { file, data: { slug, ...data }, body: "Fixture text" };
+}
+
+export function document({ file, data, body }) {
+	const yaml = Object.entries(data)
+		.filter(([, value]) => value !== undefined)
+		.map(([key, value]) => `${key}: ${key === "publishedAt" ? value : JSON.stringify(value)}`)
+		.join("\n");
+	return { [`src/content/writing/${file}`]: `---\n${yaml}\n---\n${body}\n` };
+}
+
+export const journal = {
+	boundary: { slug: "boundary", title: "One One", emphasis: "One", date: "December 2026" },
+	tieA: { slug: "a-offset", title: "Việt Nam & C++: 50%?", date: "November 2026" },
+	tieB: { slug: "b-offset", title: "One One", emphasis: "", date: "November 2026" },
+	older: {
+		slug: "older",
+		title: "First\r\nSecond",
+		emphasis: "first",
+		date: "October 2026",
+		subject: "Re: First Second",
+	},
+	scheduled: {
+		slug: "future-fixture-slug",
+		title: "Future fixture title",
+		date: "December 2026",
+	},
+};
+export const journalOrder = [journal.boundary, journal.tieA, journal.tieB, journal.older];
+export const writingHref = ({ slug }) => `/writing/${slug}/`;
+export const journalExcerpt = ({ slug }) => `Fixture excerpt for ${slug}.`;
+export const journalBody = ({ slug }) => `Fixture body for ${slug}.`;
+
+export function journalDocument(
+	post,
+	publishedAt,
+	file = `${post.slug}.md`,
+	body = journalBody(post),
+) {
+	return document({
+		...source(
+			post.slug,
+			{
+				title: post.title,
+				excerpt: journalExcerpt(post),
+				emphasis: post.emphasis,
+				published: true,
+				publishedAt,
+			},
+			file,
+		),
+		body,
+	});
+}
+
+export const journalMany = {
+	...journalDocument(journal.boundary, instant),
+	...journalDocument(
+		journal.tieA,
+		"2026-11-30T23:30:00Z",
+		"late-file.mdx",
+		`<strong>${journalBody(journal.tieA)}</strong>`,
+	),
+	...journalDocument(journal.tieB, "2026-12-01T00:30:00+01:00", "early-file.md"),
+	...journalDocument(journal.older, "2026-10-04T00:00:00Z"),
+};
+
+function hiddenDocument(slug, data = {}, svg = slug) {
+	return {
+		...document({
+			...source(slug, data, `${slug}.mdx`),
+			body: `import image from "./${svg}.svg?url";\n\n<img src={image} alt="Fixture" />\n\nFixture body for ${slug}.`,
+		}),
+		[`src/content/writing/${svg}.svg`]: `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><desc>Fixture asset bytes for ${svg}.</desc></svg>`,
+	};
+}
+
+const privateSlug = "private-fixture-slug";
+const unflaggedSlug = "unflagged-fixture-slug";
+export const privateFiles = {
+	...hiddenDocument(privateSlug, {}, "private-fixture-asset"),
+	...hiddenDocument(
+		unflaggedSlug,
+		{
+			title: "Unflagged fixture title",
+			excerpt: "Unflagged fixture excerpt",
+			publishedAt: instant,
+		},
+		"unflagged-fixture-asset",
+	),
+};
+export const futureFiles = hiddenDocument(
+	journal.scheduled.slug,
+	{
+		title: journal.scheduled.title,
+		excerpt: journalExcerpt(journal.scheduled),
+		published: true,
+		publishedAt: later,
+	},
+	"future-fixture-asset",
+);
+export const privateMarkers = [
+	privateSlug,
+	unflaggedSlug,
+	"Unflagged fixture title",
+	"Unflagged fixture excerpt",
+	`Fixture body for ${privateSlug}.`,
+	`Fixture body for ${unflaggedSlug}.`,
+	"private-fixture-asset",
+	"unflagged-fixture-asset",
+	"Fixture asset bytes for private-fixture-asset.",
+	"Fixture asset bytes for unflagged-fixture-asset.",
+];
+export const futureMarkers = [
+	journal.scheduled.slug,
+	journal.scheduled.title,
+	journalExcerpt(journal.scheduled),
+	journalBody(journal.scheduled),
+	"future-fixture-asset",
+	"Fixture asset bytes for future-fixture-asset.",
+];
+
+export async function distFiles(root, directory = "") {
+	const entries = await readdir(join(root, directory), { withFileTypes: true });
+	return (
+		await Promise.all(
+			entries.map(async (entry) => {
+				const path = join(directory, entry.name);
+				return entry.isDirectory()
+					? distFiles(root, path)
+					: [[path, await readFile(join(root, path))]];
+			}),
+		)
+	).flat();
+}
 
 export async function withTestRoot(run, enclosingRoot) {
 	const previous = process.env.PORTFOLIO_TEST_ROOT;

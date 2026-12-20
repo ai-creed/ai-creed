@@ -9,11 +9,28 @@ import { gzipSync } from "node:zlib";
 import sharp from "sharp";
 import { chromium } from "playwright";
 import { legacySnapshot, serve, visible } from "./portfolio-browser.mjs";
-import { buildCase, withTestRoot } from "./portfolio-fixtures.mjs";
+import {
+	buildCase,
+	distFiles,
+	withTestRoot,
+	instant,
+	later,
+	published,
+	source,
+	document,
+	journal,
+	journalOrder,
+	writingHref,
+	journalExcerpt,
+	journalBody,
+	journalDocument,
+	journalMany,
+	privateFiles,
+	futureFiles,
+	privateMarkers,
+	futureMarkers,
+} from "./portfolio-fixtures.mjs";
 
-const instant = "2026-12-20T12:00:00Z";
-const later = "2026-12-20T12:00:01Z";
-const published = { title: "A post", excerpt: "An excerpt", published: true, publishedAt: instant };
 const probe = {
 	"src/pages/portfolio-fixture.astro": `---
 import { getCollection, render } from "astro:content";
@@ -24,18 +41,6 @@ const rendered = await Promise.all(entries.map((entry) => render(entry)));
 {rendered.map(({ Content }) => <Content />)}
 `,
 };
-
-function source(slug, data = {}, file = `${slug}.md`) {
-	return { file, data: { slug, ...data }, body: "Fixture text" };
-}
-
-function document({ file, data, body }) {
-	const yaml = Object.entries(data)
-		.filter(([, value]) => value !== undefined)
-		.map(([key, value]) => `${key}: ${key === "publishedAt" ? value : JSON.stringify(value)}`)
-		.join("\n");
-	return { [`src/content/writing/${file}`]: `---\n${yaml}\n---\n${body}\n` };
-}
 
 async function policy() {
 	const { selectPosts, month } = await import("../src/lib/publication.ts");
@@ -1368,7 +1373,331 @@ async function budget() {
 	});
 }
 
-const groups = { policy, collection, assets, shell, legacy, work, sessions, player, budget };
+const canonicalSite = "https://ai-creed.dev";
+
+async function checkPublication(built, expected, hidden = []) {
+	return withBrowserSite(built, async (origin, dist) => {
+		const files = await distFiles(dist);
+		const diskRoutes = files
+			.map(([path]) => path)
+			.filter((path) => path.startsWith("writing/") && path.endsWith("/index.html"))
+			.map((path) => `/${path.slice(0, -"index.html".length)}`)
+			.sort();
+		const sitemapRoutes = files
+			.filter(([path]) => /^sitemap.*\.xml$/.test(path))
+			.flatMap(([, bytes]) => Array.from(bytes.toString().matchAll(/<loc>([^<]+)<\/loc>/g)))
+			.map(([, href]) => new URL(href).pathname)
+			.filter((path) => path.startsWith("/writing"))
+			.sort();
+		for (const [path, bytes] of files) {
+			for (const marker of [...hidden, "55 hours without steering"]) {
+				ok(!path.includes(marker) && !bytes.includes(marker), `${marker} in ${path}`);
+			}
+		}
+		const ordered = expected.map(writingHref);
+		const routes = [...ordered].sort();
+		const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+		try {
+			await page.goto(origin);
+			const writing = page.locator("#writing");
+			const hrefs = await writing
+				.locator("a")
+				.evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+			eq([diskRoutes, sitemapRoutes, hrefs], [routes, routes, ordered]);
+			eq(
+				await page.locator('link[rel="canonical"]').getAttribute("href"),
+				`${canonicalSite}/`,
+			);
+			const order = await page
+				.locator("body > header, main > div > section, body > footer")
+				.evaluateAll((elements) =>
+					elements.map((element) =>
+						element.localName === "section" ? element.id || "intro" : element.localName,
+					),
+				);
+			eq(order, [
+				"header",
+				"intro",
+				"work",
+				...(expected.length ? ["writing"] : []),
+				"about",
+				"footer",
+			]);
+			const nav = page.getByRole("navigation", { name: "Main" });
+			eq(
+				[
+					await writing.count(),
+					await nav.getByRole("link", { name: "Writing", exact: true }).count(),
+				],
+				expected.length ? [1, 1] : [0, 0],
+			);
+			if (expected.length) {
+				const [latest, ...older] = expected;
+				eq(
+					await nav
+						.locator('a[href^="/#"]')
+						.evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+					["/#work", "/#writing", "/#about"],
+				);
+				eq(
+					await writing
+						.getByRole("link", { name: /Read the article/ })
+						.evaluateAll((links) =>
+							links.map((link) => [
+								link.getAttribute("href"),
+								link.querySelector("h3").textContent,
+								link.querySelector("p").textContent,
+								link.querySelector("span").firstChild.textContent.trim(),
+							]),
+						),
+					[
+						[
+							writingHref(latest),
+							latest.title,
+							journalExcerpt(latest),
+							"Read the article",
+						],
+					],
+				);
+				eq(await writing.locator("ul").count(), Number(Boolean(older.length)));
+				eq(
+					await writing
+						.locator("li")
+						.evaluateAll((rows) =>
+							rows.map((row) => [
+								row.querySelector("a").getAttribute("href"),
+								row.querySelector("a span").textContent,
+								row.querySelector("time").textContent,
+							]),
+						),
+					older.map((post) => [
+						writingHref(post),
+						post.title.replace(/\r\n/g, "\n"),
+						post.date,
+					]),
+				);
+				eq(await writing.locator("img").count(), 0);
+				for (const viewport of [1440, 390]) {
+					await page.setViewportSize({ width: viewport, height: 900 });
+					const edges = await page
+						.locator("#writing, #about")
+						.evaluateAll((sections) =>
+							sections.map((section) =>
+								Array.from(
+									section.children,
+									(child) => child.getBoundingClientRect().left,
+								),
+							),
+						);
+					eq(edges[0], edges[1]);
+				}
+				for (const [name, id] of [
+					["Work", "work"],
+					["Writing", "writing"],
+					["About", "about"],
+				]) {
+					await jump(page, nav.getByRole("link", { name, exact: true }), id);
+				}
+				for (const post of expected) {
+					const route = writingHref(post);
+					await page.goto(origin + route);
+					eq(
+						await page.locator('link[rel="canonical"]').getAttribute("href"),
+						canonicalSite + route,
+					);
+					eq(await page.locator("h1").textContent(), post.title.replace(/\r\n/g, "\n"));
+				}
+			}
+		} finally {
+			await page.close();
+		}
+	});
+}
+
+async function publication() {
+	await checkPublication(await buildCase({}, instant), []);
+	await checkPublication(await buildCase(privateFiles, instant), [], privateMarkers);
+	await checkPublication(await buildCase(futureFiles, instant), [], futureMarkers);
+	const assetName = "journal-demotion-asset";
+	const assetPath = `src/content/writing/${assetName}.png`;
+	const asset = await sharp({
+		create: { width: 192, height: 96, channels: 3, background: "#37acde" },
+	})
+		.png()
+		.toBuffer();
+	const body = `import { Image } from "astro:assets";\nimport image from "./${assetName}.png";\n\n<Image src={image} alt="Publication asset fixture" width={144} />\n\n${journalBody(journal.boundary)}`;
+	const single = await buildCase(
+		{
+			...journalDocument(journal.boundary, instant, "single.mdx", body),
+			[assetPath]: asset,
+		},
+		instant,
+	);
+	await checkPublication(single, [journal.boundary]);
+	const optimized = (await distFiles(single.dist)).filter(
+		([path]) => path.includes(assetName) && path.endsWith(".webp"),
+	);
+	eq(optimized.length, 1);
+	const demoted = await buildCase(
+		document({
+			...source(journal.boundary.slug, { published: false }, "single.mdx"),
+			body,
+		}),
+		instant,
+		single.root,
+	);
+	await checkPublication(
+		demoted,
+		[],
+		[assetName, "Publication asset fixture", journalBody(journal.boundary)],
+	);
+	for (const [path, bytes] of await distFiles(demoted.dist)) {
+		ok(
+			!optimized.some(
+				([publicPath, publicBytes]) => path === publicPath || bytes.includes(publicBytes),
+			),
+			path,
+		);
+	}
+	await checkPublication(await buildCase(journalMany, instant), journalOrder);
+	const mixed = await buildCase({ ...journalMany, ...privateFiles, ...futureFiles }, instant);
+	await checkPublication(mixed, journalOrder, [...privateMarkers, ...futureMarkers]);
+	const eligible = await buildCase({}, later, mixed.root);
+	await checkPublication(eligible, [journal.scheduled, ...journalOrder], privateMarkers);
+	const renamed = { ...journal.boundary, title: "New fixture title" };
+	await checkPublication(
+		await buildCase(journalDocument(renamed, instant), later, mixed.root),
+		[journal.scheduled, renamed, ...journalOrder.slice(1)],
+		privateMarkers,
+	);
+}
+
+async function article() {
+	await withBrowserSite(
+		await buildCase({ ...journalMany, ...futureFiles }, later),
+		async (origin) => {
+			const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+			try {
+				for (const post of [journal.scheduled, ...journalOrder]) {
+					const href = writingHref(post);
+					eq((await page.goto(origin + href)).status(), 200, href);
+					const title = post.title.replace(/\r\n/g, "\n");
+					eq(await page.title(), `${title.replace("\n", " ")} · Vu Phan`);
+					for (const [selector, value] of [
+						['meta[name="description"]', journalExcerpt(post)],
+						['meta[property="og:description"]', journalExcerpt(post)],
+						['meta[property="og:url"]', canonicalSite + href],
+						['meta[property="og:image"]', canonicalSite + "/og-home.png"],
+						['meta[name="twitter:image"]', canonicalSite + "/og-home.png"],
+					]) {
+						eq(await page.locator(selector).getAttribute("content"), value);
+					}
+					eq(
+						await page.locator('link[rel="canonical"]').getAttribute("href"),
+						canonicalSite + href,
+					);
+					eq(await page.locator("header#top, main, footer.portfolio-footer").count(), 3);
+					eq(await page.locator("main").count(), 1);
+					const heading = page.getByRole("heading", { level: 1 });
+					eq(await heading.textContent(), title);
+					eq(
+						await heading.locator("span").allTextContents(),
+						post === journal.boundary ? ["One"] : [],
+					);
+					if (post === journal.boundary) {
+						eq(
+							await heading.locator("span").evaluate((span) => {
+								const style = getComputedStyle(span);
+								return [style.textDecorationLine, style.textDecorationColor];
+							}),
+							["underline", "rgb(118, 25, 25)"],
+						);
+					}
+					eq(await page.locator("main time").textContent(), post.date);
+					ok(
+						await page
+							.locator('main img[src="/portfolio/vu-small.webp"]')
+							.evaluate(visible),
+					);
+					ok(await page.getByText("Vu Phan", { exact: true }).evaluate(visible));
+					ok(await page.getByText(journalBody(post), { exact: true }).evaluate(visible));
+					const links = page.getByRole("link", { name: "Back to Writing", exact: true });
+					eq(await links.count(), 2);
+					const reply = page.getByRole("link", { name: "Reply by email", exact: true });
+					eq(await page.locator('main a[href^="mailto:"]').count(), 1);
+					eq(await reply.count(), 1);
+					checkMail(
+						await reply.getAttribute("href"),
+						post.subject ?? `Re: ${post.title}`,
+					);
+					const [back, replyBox] = await Promise.all([
+						links.last().boundingBox(),
+						reply.boundingBox(),
+					]);
+					ok(replyBox.x > back.x + back.width && Math.abs(replyBox.y - back.y) <= 2);
+					const edges = await Promise.all(
+						[
+							links.first(),
+							heading,
+							page.locator("main time").locator(".."),
+							page.getByText(journalBody(post), { exact: true }),
+						].map((locator) => locator.boundingBox()),
+					);
+					ok(edges.every(({ x }) => x === edges[0].x));
+					eq(await heading.evaluate((element) => element.clientWidth), 824);
+					eq(
+						await page
+							.locator(
+								"form, script, [onclick], [onsubmit], [data-reaction], [data-comment]",
+							)
+							.count(),
+						0,
+					);
+					const toTop = page.getByRole("link", { name: "Back to top" });
+					await jump(page, toTop, "top");
+					eq(new URL(page.url()).pathname, href);
+					for (const position of [0, 1]) {
+						await page.goto(origin + href);
+						await jump(page, links.nth(position), "writing");
+						eq(new URL(page.url()).pathname, "/");
+					}
+				}
+			} finally {
+				await page.close();
+			}
+		},
+	);
+	const { replyHref, titleParts } = await import("../src/lib/article.ts");
+	for (const newline of ["\r", "\n", "\r\n"]) {
+		checkMail(replyHref(`First${newline}Second`), "Re: First Second");
+	}
+	checkMail(replyHref("Việt Nam & C++: 50%?"), "Re: Việt Nam & C++: 50%?");
+	eq(titleParts("One One", "One"), ["", "One", " One"]);
+	for (const emphasis of [undefined, "", "one"]) {
+		eq(titleParts("One One", emphasis), ["One One", "", ""]);
+	}
+}
+
+function checkMail(href, subject) {
+	const url = new URL(href);
+	eq([url.protocol, url.pathname], ["mailto:", "vu.phan@ai-creed.dev"]);
+	eq([...url.searchParams], [["subject", subject]]);
+	eq(url.search, "?subject=" + encodeURIComponent(subject));
+}
+
+const groups = {
+	policy,
+	collection,
+	assets,
+	shell,
+	legacy,
+	work,
+	sessions,
+	player,
+	budget,
+	publication,
+	article,
+};
 const names = process.argv.slice(2);
 await withTestRoot(async (root) => {
 	if (names[0] === "--force-failure") {

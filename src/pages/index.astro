@@ -1,15 +1,18 @@
 ---
 import Portfolio from "~/layouts/Portfolio.astro";
 import SelectedWork from "~/components/SelectedWork.astro";
+import Writing from "~/components/Writing.astro";
 import { FOUNDER_EMAIL } from "~/consts";
+import { published } from "~/lib/article";
 import { getFlagships } from "~/lib/flagships";
 
 await getFlagships();
+const posts = await published();
 const intro =
 	"I’m Vu, a software engineer in Vietnam. After more than 12 years of writing code, I’m still happiest making someone’s work a little easier.";
 ---
 
-<Portfolio title="Vu Phan · ai-creed" description={intro} hasWriting={false}>
+<Portfolio title="Vu Phan · ai-creed" description={intro} hasWriting={posts.length > 0}>
 	<section class="portfolio-intro" aria-labelledby="intro-heading">
 		<div>
 			<span class="portfolio-label">Vu Phan &nbsp; / &nbsp; Founder of ai-creed</span>
@@ -40,6 +43,8 @@ const intro =
 	</section>
 
 	<SelectedWork />
+
+	{posts.length > 0 && <Writing {posts} />}
 
 	<section id="about" class="portfolio-stripe portfolio-about" aria-labelledby="about-heading">
 		<div>

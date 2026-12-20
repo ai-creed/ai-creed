@@ -1,0 +1,163 @@
+---
+import { render, type CollectionEntry } from "astro:content";
+import Portfolio from "~/layouts/Portfolio.astro";
+import { published, replyHref, titleParts } from "~/lib/article";
+import { month } from "~/lib/publication";
+
+export async function getStaticPaths() {
+	return (await published()).map((post) => ({
+		params: { slug: post.data.slug },
+		props: { post },
+	}));
+}
+
+interface Props {
+	post: CollectionEntry<"writing">;
+}
+
+const { post } = Astro.props;
+const { title, excerpt, publishedAt, emphasis } = post.data;
+const [before, phrase, after] = titleParts(title, emphasis);
+const { Content } = await render(post);
+---
+
+<Portfolio title={`${title} · Vu Phan`} description={excerpt} hasWriting>
+	<article class="reader">
+		<a class="return-writing" href="/#writing"
+			><span aria-hidden="true">←</span> Back to Writing</a
+		>
+		<h1>{before}{phrase && <span>{phrase}</span>}{after}</h1>
+		<div class="byline">
+			<img src="/portfolio/vu-small.webp" alt="" width="38" height="38" />
+			<span>Vu Phan</span>
+			<time datetime={publishedAt}>{month(publishedAt)}</time>
+		</div>
+		<div class="prose">
+			<Content />
+		</div>
+		<div class="article-actions">
+			<a class="return-writing" href="/#writing"
+				><span aria-hidden="true">←</span> Back to Writing</a
+			>
+			<a class="reply" href={replyHref(title)}
+				>Reply by email <span aria-hidden="true">↗</span></a
+			>
+		</div>
+	</article>
+</Portfolio>
+
+<style>
+	.reader {
+		max-width: 824px;
+		margin-inline: auto;
+		padding: clamp(38px, 4vw, 64px) 0 72px;
+		overflow-wrap: anywhere;
+	}
+	h1 {
+		margin: 24px 0 26px;
+		font-size: clamp(46px, 7.1vw, 72px);
+		font-weight: 610;
+		line-height: 1.06;
+		letter-spacing: -0.058em;
+	}
+	h1 span {
+		text-decoration: underline 0.13em var(--accent);
+		text-underline-offset: -0.1em;
+		text-decoration-skip-ink: none;
+	}
+	.byline {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		font-size: 15px;
+		font-weight: 520;
+		letter-spacing: -0.01em;
+	}
+	.byline img {
+		border-radius: 50%;
+		object-fit: cover;
+		object-position: 50% 17%;
+	}
+	time {
+		margin-left: 3px;
+		padding-left: 14px;
+		border-left: 1px solid #46464c;
+		color: var(--fg-dim);
+		font-weight: 400;
+		line-height: 1.1;
+	}
+	.prose {
+		margin-top: 42px;
+		padding-top: 44px;
+		border-top: 1px solid var(--border);
+		color: #c9c9d0;
+		font-size: clamp(18px, 1.45vw, 20px);
+		letter-spacing: -0.01em;
+		line-height: 1.68;
+	}
+	.prose :global(p) {
+		margin-bottom: 1.15em;
+	}
+	.prose :global(p:first-child) {
+		color: var(--fg);
+		font-size: 1.28em;
+		letter-spacing: -0.025em;
+		line-height: 1.47;
+	}
+	.prose :global(h2) {
+		margin: 1.65em 0 0.66em;
+		color: var(--fg);
+		font-size: clamp(30px, 2.6vw, 40px);
+		line-height: 1.16;
+		letter-spacing: -0.04em;
+		scroll-margin-top: 40px;
+	}
+	.return-writing,
+	.reply {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
+		min-height: 44px;
+		border: 0;
+		font-size: 15px;
+		font-weight: 530;
+	}
+	.return-writing {
+		color: var(--fg-dim);
+	}
+	.return-writing span {
+		transition: transform 200ms ease;
+	}
+	.return-writing:hover span {
+		transform: translateX(-5px);
+	}
+	.reply {
+		background: linear-gradient(var(--accent), var(--accent)) no-repeat left calc(50% + 14px) /
+			100% 3px;
+	}
+	.reply:hover {
+		background-size: 100% 4px;
+	}
+	.article-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-top: 44px;
+		padding-top: 28px;
+		border-top: 1px solid var(--border);
+	}
+	@media (max-width: 370px) {
+		.return-writing,
+		.reply {
+			gap: 5px;
+			font-size: 14px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.return-writing span {
+			transition: none;
+		}
+	}
+</style>
