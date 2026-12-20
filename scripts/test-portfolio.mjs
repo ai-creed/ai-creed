@@ -275,13 +275,65 @@ async function jump(page, link, id, target = `#${id}`) {
 	}, target);
 }
 
+async function portraitSample(locator) {
+	const screenshot = await locator.screenshot();
+	// Sample inside the rounded corners and tolerate fractional pixel placement.
+	return sharp(screenshot)
+		.resize(128, 128, { fit: "fill" })
+		.extract({ left: 10, top: 10, width: 108, height: 108 })
+		.removeAlpha()
+		.raw()
+		.toBuffer();
+}
+
+async function checkPortraitCrop(page, url, dimensions, viewportWidth) {
+	const portrait = page.locator(".portfolio-photo img");
+	const box = await portrait.boundingBox();
+	ok(box, `Missing portrait at ${viewportWidth}px`);
+	const [width, height] = dimensions;
+	const expectedWidth = viewportWidth === 390 ? 316 : 443;
+	ok(Math.abs(box.width - expectedWidth) <= 2, `Unexpected portrait width at ${viewportWidth}px`);
+	ok(
+		Math.abs(box.height - (box.width * height) / width) <= 2,
+		`Unexpected portrait aspect at ${viewportWidth}px`,
+	);
+
+	// Render the reviewed crop in the same browser to avoid storing platform-specific screenshots.
+	const reference = await browser.newPage({ viewport: page.viewportSize() });
+	try {
+		await reference.setContent(
+			`<img src="${url}" style="display:block;width:${box.width}px;height:auto" />`,
+		);
+		const sample = reference.locator("img");
+		await sample.evaluate((el) => el.decode());
+		const expected = await portraitSample(sample);
+		const actual = await portraitSample(portrait);
+		eq(actual.length, expected.length);
+		const error =
+			actual.reduce((sum, value, i) => sum + Math.abs(value - expected[i]), 0) /
+			actual.length;
+		ok(
+			error < 3,
+			`Rendered portrait crop differs at ${viewportWidth}px (mean channel error ${error.toFixed(2)})`,
+		);
+	} finally {
+		await reference.close();
+	}
+}
+
 async function shell() {
 	await withBuiltSite(async (origin, dist) => {
 		const pageTitle = "Vu Phan · ai-creed";
 		const canonical = "https://ai-creed.dev/";
 		const socialImage = canonical + "og-home.png";
-		const { width, height } = await sharp(join(dist, "og-home.png")).metadata();
+		const png = await readFile(join(dist, "og-home.png"));
+		const { width, height } = await sharp(png).metadata();
 		eq([width, height], [1200, 630]);
+		eq(
+			hash("sha256", png),
+			"1db16f1f184a0203aeb9ba33630daa123c134c5a72056fea8aba99b8ebb890be",
+			"Built PNG must match the reviewed social card",
+		);
 		for (const width of [390, 1440]) {
 			const page = await browser.newPage({
 				viewport: { width, height: 844 },
@@ -357,6 +409,9 @@ async function shell() {
 						];
 					});
 					eq([url, dimensions], [`/portfolio/${src}`, size]);
+					if (selector === ".portfolio-photo img") {
+						await checkPortraitCrop(page, new URL(url, origin).href, size, width);
+					}
 				}
 				const nav = page.getByRole("navigation", { name: "Main" });
 				eq(
@@ -472,6 +527,22 @@ const legacyDigests = {
 	"/projects/phingoo/": "09542baf1f7cd354b8087d05f269affd3272ad8cf3ba9bc9c2986209e0d4a9c4",
 };
 
+// Representative computed styles from the pre-portfolio build.
+const legacyFont = 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace';
+const legacyStyles = {
+	html: { backgroundColor: "rgb(13, 13, 13)" },
+	body: { backgroundColor: "rgb(13, 13, 13)", fontFamily: legacyFont },
+	main: {
+		backgroundColor: "rgba(0, 0, 0, 0)",
+		color: "rgb(230, 230, 230)",
+		fontFamily: legacyFont,
+		fontSize: "15px",
+	},
+	".site-header": { borderBottomColor: "rgb(34, 34, 34)" },
+	".site-header .brand": { color: "rgb(230, 230, 230)" },
+	".site-footer": { borderTopColor: "rgb(34, 34, 34)" },
+};
+
 async function legacy() {
 	await withBuiltSite(async (origin, dist) => {
 		eq((await readdir(join(dist, "projects"))).filter((name) => name !== "ai-14all").sort(), [
@@ -488,6 +559,15 @@ async function legacy() {
 			for (const [route, digest] of Object.entries(legacyDigests)) {
 				eq((await page.goto(origin + route)).ok(), true, route);
 				eq(await page.locator(".portfolio-header").count(), 0, route);
+				for (const [selector, expected] of Object.entries(legacyStyles)) {
+					const actual = await page.locator(selector).evaluate((el, properties) => {
+						const style = getComputedStyle(el);
+						return Object.fromEntries(
+							properties.map((property) => [property, style[property]]),
+						);
+					}, Object.keys(expected));
+					eq(actual, expected, `Changed legacy styles for ${selector} on ${route}`);
+				}
 				eq(
 					hash("sha256", JSON.stringify(await page.evaluate(legacySnapshot))),
 					digest,
