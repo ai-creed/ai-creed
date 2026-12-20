@@ -217,11 +217,17 @@ A mailto link delegates to the reader’s email client. Do not send mail on the 
 - Make controls at least 44px square on phones. Provide visible keyboard focus, meaningful headings and
   accessible media controls. Honor reduced motion. Keep the page readable with scripts disabled.
 
-Keep the homepage free of client scripts and within the existing 262,144-byte compressed transfer budget.
-Use native controls where possible. Test the difficult case of switching languages and stopping playback
-on close early. If native behavior cannot meet this contract, document the exact failing interaction and
-request a decision before relaxing either constraint. No hidden scripts, budget exclusions or guard bypasses.
-Scoped article enhancements may use JavaScript. Keep external fonts, video hosts and embeds off the initial load.
+### Homepage script exception for Vu’s review
+
+For the local implementation, allow exactly one homepage script, `/piirax-player.js`. Limit it to the
+piirax dialog, focus, language selection, captions and playback. Keep Phingoo and the rest of the
+homepage script-free. With scripts disabled, offer labeled EN and VI links to the local films for
+native playback. Keep external fonts, video hosts and embeds off the initial load.
+
+Narrow the script check in `scripts/check-homepage-budget.mjs` to require one tag with that exact
+local source. Reject duplicate, inline and other scripts. No inline event handlers or additional
+script loads. Count the file’s gzip size in the existing 262,144-byte initial transfer limit. Preserve
+the external and missing resource checks and all media rules. Scoped article enhancements may use JavaScript.
 
 ## Decision log
 
@@ -230,6 +236,7 @@ Scoped article enhancements may use JavaScript. Keep external fonts, video hosts
 | Positioning        | Product catalog, founder introduction, journal, combined        | Vu chose A + C. Lead with the person, demonstrate the products and show judgment in longer writing.                             |
 | Art direction      | Light theme, graphite with coral, graphite with deep red        | Vu selected graphite and #761919 for a distinct identity, plus the supplied portrait.                                           |
 | Product stories    | Feature walkthroughs or origin stories                          | Vu chose the problems he wanted to solve. Phingoo covers parallel projects, piirax grew out of questions for his sons.          |
+| Homepage player    | Native videos or one local player script                        | I chose one script for one-action playback, pause on dialog close and restart on language change. Vu will review the exception. |
 | Reading area       | Index occupying one third of the grid or an independent sidebar | Keep text centered and wide. My call was a compact Contents menu when the outer margin is too small.                            |
 | Launch             | Publish a sample, wait for copy or support zero posts           | Vu parked the post. Build the journal now and hide it until a real article is published.                                        |
 | Feedback           | Reactions, comments or private replies                          | Vu approved email for v1. It invites specific feedback without a moderation queue or public counters.                           |
@@ -250,11 +257,12 @@ The workflow should follow these defaults unless Vu revises them.
    or separately. No clipping, overlapping controls or page-wide horizontal scroll from 320px upward.
 3. **Phingoo.** Four keyboard-selectable sessions span three projects. Exactly one is selected. Changing
    the selection updates the path, message and accessible state together. The product name opens
-   `https://phingoo.app/`. No session selection connects to a live agent.
-4. **piirax.** Both entry points open the chosen language with correct localized title, audio and captions.
-   Switching languages stops the old track. Close and Escape pause playback, return focus and preserve
-   scroll position. Check same-language resume, completed replay and language reset.
-   No audio or video payload is requested before interaction.
+   `https://phingoo.app/`. Selection works with scripts disabled and never connects to a live agent.
+4. **piirax.** Watch and the poster each open the dialog and start the selected film in one action
+   with the correct localized title, audio and captions. Switching languages in the dialog stops the
+   old track and starts the new file at zero. Close and Escape pause playback, return focus and preserve
+   scroll position. Verify same-language resume, completed replay and native controls after blocked playback.
+   With scripts disabled, verify both language links. No audio or video payload is requested before interaction.
 5. **Publication.** Empty, private-only, future-only, single and multi-post builds match the visibility
    rules. Published pages, navigation, canonical URLs and sitemap agree. Verify incomplete private drafts,
    the exact timestamp boundary, equivalent offsets, tied dates, invalid or duplicate slugs and malformed
@@ -274,6 +282,7 @@ The workflow should follow these defaults unless Vu revises them.
    links and verify Selected work comes into view. No project availability, install or download changes.
    Existing project validation still fails on invalid flagship data.
 10. **Quality.** Retain the repository transfer, accessibility, media, download and Lighthouse thresholds.
+    The only homepage script is `/piirax-player.js`. Its gzip bytes count toward the 262,144-byte limit.
     No serious or critical accessibility violations. Keyboard operation, visible focus, reduced motion,
     mobile targets and disabled-script fallbacks pass. The final build contains no test posts.
 
@@ -287,6 +296,9 @@ The workflow should follow these defaults unless Vu revises them.
   for the new copy, sections, routes and actions. Retain mobile target checks, accessibility scans,
   link provenance, no automatic media transfers and existing project coverage. Include an article
   from the isolated fixture build in browser and accessibility checks.
+- Test the budget guard with the allowed player and verify its size appears once in the total. Use
+  separate failing fixtures for an absent tag, missing file, duplicate tag, inline script, different
+  local script, external script and a page that exceeds the limit only when the player is counted.
 - Use Playwright’s bundled headless Chromium on the built site. Check 320, 390, 680, 720, 721, 800,
   1279, 1280 and 1440px widths. Compare a single synthetic post at 390×844 and 1440×900 against the local prototype.
   Inspect typography, alignment, media and hierarchy manually, allowing different fixture text. Check
@@ -300,11 +312,13 @@ The workflow should follow these defaults unless Vu revises them.
   check. Use a supported headless browser for local Lighthouse runs, never the installed macOS Chrome app.
   Current three-run median thresholds are performance ≥ 0.95, LCP ≤ 2246 ms and CLS ≤ 0.019.
 - Hand back evidence mapped to criteria 1–10 with test results, measured transfer size, screenshots or
-  comparison notes and any blocked checks. Stop before deployment. Never run the deploy job for verification.
+  comparison notes and any blocked checks. Flag the homepage script exception for Vu’s review with the
+  guard change, player gzip size and AC 4 results. Stop before deployment. Never run the deploy job for verification.
 
 ## Left to the builder
 
 Choose component boundaries, scoped styling, asset encoding, field names, fixture harness and test layout
-within these requirements. Keep the site static and builds reproducible. Escalate a genuine conflict
-between required behavior and an existing guard with a reproduction and the smallest proposed change.
+within these requirements. Keep the site static and builds reproducible. The player exception above
+is authorized for this local build. Escalate any other conflict between required behavior and an
+existing guard with a reproduction and the smallest proposed change.
 Do not silently change the public copy, publication policy, visual direction or quality thresholds.
