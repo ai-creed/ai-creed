@@ -730,6 +730,8 @@ async function sessions() {
 			const page = await browser.newPage({ javaScriptEnabled });
 			try {
 				const startupCalls = [];
+				const sockets = [];
+				page.on("websocket", (socket) => sockets.push(socket.url()));
 				page.on("request", (request) => {
 					if (
 						new URL(request.url()).origin !== origin ||
@@ -819,6 +821,7 @@ async function sessions() {
 				await page.waitForLoadState("networkidle");
 				eq(startupCalls, []);
 				eq(calls, []);
+				eq(sockets, [], "Session demo opened a WebSocket");
 			} finally {
 				await page.close();
 			}
