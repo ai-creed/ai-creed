@@ -1,4 +1,5 @@
 ---
+import MarsPlayer from "~/components/MarsPlayer.astro";
 import PhingooSiteLink from "~/components/PhingooSiteLink.astro";
 import SessionDemo from "~/components/SessionDemo.astro";
 ---
@@ -26,7 +27,7 @@ import SessionDemo from "~/components/SessionDemo.astro";
 			</details>
 		</article>
 		<article aria-labelledby="piirax-heading">
-			<div class="work-media"></div>
+			<div class="work-media"><MarsPlayer /></div>
 			<h3 id="piirax-heading">piirax</h3>
 			<p>Turn a question into a short animated video in English and Vietnamese.</p>
 			<details>
@@ -51,6 +52,8 @@ import SessionDemo from "~/components/SessionDemo.astro";
 		</a>
 	</div>
 </section>
+
+<script is:inline defer src="/piirax-player.js"></script>
 
 <style>
 	.products {

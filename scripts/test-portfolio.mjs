@@ -829,7 +829,337 @@ async function sessions() {
 	});
 }
 
-const groups = { policy, collection, assets, shell, legacy, work, sessions };
+const marsTitles = {
+	en: "Why are sunsets on Mars blue?",
+	vi: "Vì sao hoàng hôn trên Sao Hỏa lại có màu xanh?",
+};
+const marsFirstCues = {
+	en: "On the Red Planet, the sunset is blue.\nIt's like Earth's sky, worn inside out.",
+	vi: "Sao Hỏa được gọi là Hành tinh Đỏ, tại vì\nđất ở đó có nhiều chất giống như gỉ sắt.",
+};
+
+async function checkMarsTitle(title, language) {
+	eq(
+		[await title.innerText(), await title.getAttribute("lang")],
+		[marsTitles[language], language],
+	);
+}
+
+async function checkMarsPlayback(dialog, origin, language) {
+	const url = `${origin}/portfolio/mars-${language}.webm`;
+	const video = dialog.locator("video");
+	await video
+		.page()
+		.waitForFunction(
+			({ node, url }) => !node.paused && node.currentSrc === url && node.readyState >= 3,
+			{ node: await video.elementHandle(), url },
+		);
+	eq(
+		await video.evaluate((node) => [node.closest("dialog").open, node.paused, node.currentSrc]),
+		[true, false, url],
+	);
+	eq(await dialog.getAttribute("aria-label"), marsTitles[language]);
+	eq(await video.getAttribute("aria-label"), marsTitles[language]);
+	eq(await dialog.getByRole("button", { pressed: true }).allInnerTexts(), [
+		language.toUpperCase(),
+	]);
+	await checkMarsTitle(dialog.locator("[data-mars-title]"), language);
+	eq(
+		await video.evaluate((node) => [
+			node.controls,
+			node.playsInline,
+			node.poster,
+			node.preload,
+			node.autoplay,
+			node.controlsList.contains("nofullscreen"),
+		]),
+		[true, true, `${origin}/portfolio/mars.webp`, "none", false, false],
+	);
+	eq(
+		await video
+			.locator("track")
+			.evaluateAll((tracks) =>
+				tracks.map((track) => [
+					track.kind,
+					track.srclang,
+					track.src,
+					track.default,
+					track.track.mode,
+				]),
+			),
+		[["captions", language, `${origin}/portfolio/${language}.vtt`, false, "disabled"]],
+	);
+	const track = video.locator("track");
+	await track.evaluate((node) => {
+		node.track.mode = "showing";
+	});
+	await video
+		.page()
+		.waitForFunction((node) => node.readyState === 2, await track.elementHandle());
+	const cues = await track.evaluate((node) => {
+		const cues = Array.from(node.track.cues, (cue) => cue.text);
+		node.track.mode = "disabled";
+		return cues;
+	});
+	eq([cues[0], cues.length], [marsFirstCues[language], language === "en" ? 16 : 25]);
+}
+
+async function checkMarsVisit(page, origin, path, { trigger, first, keyboard, escape }) {
+	const root = page.locator("[data-mars]").first();
+	const card = root.locator(":scope > :not(dialog) [data-mars-title]");
+	const dialog = root.getByRole("dialog");
+	const video = root.locator("video");
+	const mediaHits = [];
+	const externalHits = [];
+	page.on("request", (request) => {
+		const url = new URL(request.url());
+		if (
+			/\.(webm|vtt|mp4|mp3|ogg|wav)$/.test(url.pathname) ||
+			request.resourceType() === "media"
+		)
+			mediaHits.push(url.pathname);
+		if (url.origin !== origin) externalHits.push(request.url());
+	});
+	await page.addInitScript(() => {
+		window.marsCalls = [];
+		for (const action of ["play", "pause"]) {
+			const method = HTMLMediaElement.prototype[action];
+			HTMLMediaElement.prototype[action] = function (...args) {
+				if (this.closest("[data-mars]")) {
+					window.marsCalls.push([action, this.getAttribute("src"), this.currentTime]);
+				}
+				return method.apply(this, args);
+			};
+		}
+	});
+	await page.goto(origin + path);
+	const opener = root.getByRole("button", { name: trigger, exact: true });
+	await opener.waitFor({ timeout: 2000 }).catch(() => {
+		throw new Error(`Missing player action: ${trigger}`);
+	});
+	await checkMarsTitle(card, "en");
+	if (path === "/") {
+		eq(
+			await page
+				.locator("script")
+				.evaluateAll((nodes) =>
+					nodes.map((node) => [
+						node.getAttribute("src"),
+						node.defer,
+						node.type,
+						node.textContent,
+					]),
+				),
+			[["/piirax-player.js", true, "", ""]],
+		);
+		eq(await page.locator("iframe, embed, object").count(), 0);
+	}
+	const activate = async (control) => {
+		if (keyboard) {
+			await control.focus();
+			await page.keyboard.press("Enter");
+		} else await control.click();
+	};
+	await activate(root.getByRole("button", { name: first.toUpperCase(), exact: true }));
+	await checkMarsTitle(card, first);
+	eq([mediaHits, externalHits, await page.evaluate(() => window.marsCalls)], [[], [], []]);
+	await opener.scrollIntoViewIfNeeded();
+	const beforeOpen = await page.evaluate(() => scrollY);
+	await activate(opener);
+	await checkMarsPlayback(dialog, origin, first);
+	const second = first === "en" ? "vi" : "en";
+	await page.evaluate(() => {
+		window.marsCalls.length = 0;
+	});
+	await activate(dialog.getByRole("button", { name: second.toUpperCase(), exact: true }));
+	await checkMarsPlayback(dialog, origin, second);
+	await checkMarsTitle(card, second);
+	const secondSrc = `/portfolio/mars-${second}.webm`;
+	const [oldPause, newPlay] = await page.evaluate(() => window.marsCalls);
+	eq(oldPause.slice(0, 2), ["pause", `/portfolio/mars-${first}.webm`]);
+	eq(newPlay, ["play", secondSrc, 0]);
+
+	const dismiss = async () => {
+		if (escape) await page.keyboard.press("Escape");
+		else await activate(dialog.getByRole("button", { name: "Close", exact: true }));
+		await dialog.waitFor({ state: "hidden" });
+		eq(await video.evaluate((node) => [node.paused, scrollY]), [true, beforeOpen]);
+		ok(await opener.evaluate((node) => node === document.activeElement));
+	};
+	await page.waitForFunction(
+		() => document.querySelector("[data-mars] video").currentTime >= 0.25,
+	);
+	await dismiss();
+	const pausedAt = await video.evaluate((node) => node.currentTime);
+	await activate(opener);
+	await checkMarsPlayback(dialog, origin, second);
+	eq(await page.evaluate(() => window.marsCalls.at(-1)), ["play", secondSrc, pausedAt]);
+	await video.evaluate((node) => {
+		node.currentTime = node.duration - 0.15;
+	});
+	await page.waitForFunction((node) => node.ended, await video.elementHandle());
+	await dismiss();
+	await activate(opener);
+	await checkMarsPlayback(dialog, origin, second);
+	eq(await page.evaluate(() => window.marsCalls.at(-1)), ["play", secondSrc, 0]);
+	await dismiss();
+	const closedCalls = await page.evaluate(() => window.marsCalls.length);
+	await activate(root.getByRole("button", { name: first.toUpperCase(), exact: true }));
+	await checkMarsTitle(card, first);
+	eq(await page.evaluate(() => window.marsCalls.length), closedCalls);
+	eq(await video.evaluate((node) => [node.paused, node.getAttribute("src")]), [true, secondSrc]);
+	await activate(opener);
+	await checkMarsPlayback(dialog, origin, first);
+	eq(await page.evaluate(() => window.marsCalls.at(-1)), [
+		"play",
+		`/portfolio/mars-${first}.webm`,
+		0,
+	]);
+	await page.reload();
+	await checkMarsTitle(card, "en");
+}
+
+async function checkMarsFullscreen(origin, path) {
+	for (const [width, height, mobile] of [
+		[1440, 900, false],
+		[390, 844, true],
+	]) {
+		const page = await browser.newPage({
+			viewport: { width, height },
+			isMobile: mobile,
+			hasTouch: mobile,
+		});
+		try {
+			await page.goto(origin + path);
+			const root = page.locator("[data-mars]").first();
+			await root.getByRole("button", { name: "Watch", exact: true }).click();
+			const dialog = root.getByRole("dialog");
+			const cdp = await page.context().newCDPSession(page);
+			await cdp.send("DOM.enable");
+			for (const language of ["en", "vi"]) {
+				await dialog
+					.getByRole("button", { name: language.toUpperCase(), exact: true })
+					.click();
+				await checkMarsPlayback(dialog, origin, language);
+				const video = dialog.locator("video");
+				await page.waitForFunction(
+					(node) => node.currentTime >= 0.5,
+					await video.elementHandle(),
+				);
+				const bounds = await video.boundingBox();
+				await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height - 24);
+				const { nodes } = await cdp.send("DOM.getFlattenedDocument", {
+					depth: -1,
+					pierce: true,
+				});
+				const fullscreen = nodes.find((node) =>
+					node.attributes?.includes("-webkit-media-controls-fullscreen-button"),
+				);
+				ok(fullscreen, "The browser should provide a native fullscreen control");
+				const { model } = await cdp.send("DOM.getBoxModel", { nodeId: fullscreen.nodeId });
+				const [left, top, , , right, bottom] = model.content;
+				const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+				if (mobile) await page.touchscreen.tap(x, y);
+				else await page.mouse.click(x, y);
+				await page.waitForFunction(
+					() => document.fullscreenElement?.localName === "video",
+					null,
+					{ timeout: 5000 },
+				);
+				await page.evaluate(() => document.exitFullscreen());
+			}
+		} finally {
+			await page.close();
+		}
+	}
+}
+
+async function checkMarsPage(origin, path) {
+	for (const trigger of ["Play the Mars episode", "Watch"]) {
+		for (const first of ["en", "vi"]) {
+			for (const keyboard of [false, true]) {
+				for (const escape of [false, true]) {
+					const page = await browser.newPage();
+					page.setDefaultTimeout(5000);
+					try {
+						await checkMarsVisit(page, origin, path, {
+							trigger,
+							first,
+							keyboard,
+							escape,
+						});
+					} catch (error) {
+						throw new Error(
+							`${path} ${trigger}, ${first}, keyboard=${keyboard}, Escape=${escape}`,
+							{ cause: error },
+						);
+					} finally {
+						await page.close();
+					}
+				}
+			}
+		}
+	}
+	const blocked = await browser.newPage();
+	try {
+		await blocked.addInitScript(() => {
+			HTMLMediaElement.prototype.play = () =>
+				Promise.reject(new DOMException("Blocked", "NotAllowedError"));
+		});
+		await blocked.goto(origin + path);
+		const root = blocked.locator("[data-mars]").first();
+		await root.getByRole("button", { name: "VI", exact: true }).click();
+		await root.getByRole("button", { name: "Watch", exact: true }).click();
+		const video = root.getByRole("dialog").locator("video");
+		ok(await video.isVisible());
+		eq(await video.evaluate((node) => [node.paused, node.controls, node.src]), [
+			true,
+			true,
+			`${origin}/portfolio/mars-vi.webm`,
+		]);
+	} finally {
+		await blocked.close();
+	}
+	const noScript = await browser.newPage({ javaScriptEnabled: false });
+	try {
+		await noScript.goto(origin + path);
+		const root = noScript.locator("[data-mars]").first();
+		eq(await root.getByRole("button").count(), 0);
+		eq(await root.getByRole("link").allInnerTexts(), ["EN", "VI"]);
+		for (const lang of ["en", "vi"]) {
+			const href = `/portfolio/mars-${lang}.webm`;
+			const link = root.getByRole("link", { name: lang.toUpperCase(), exact: true });
+			eq(await link.getAttribute("href"), href);
+			const response = await noScript.request.get(origin + href, {
+				headers: { Range: "bytes=0-3" },
+			});
+			eq(
+				[
+					response.status(),
+					response.headers()["content-type"],
+					(await response.body()).toString("hex"),
+				],
+				[206, "video/webm", "1a45dfa3"],
+			);
+			await link.click();
+			await noScript.waitForURL(origin + href);
+			await noScript.waitForFunction(() => {
+				const video = document.querySelector("video");
+				return video?.controls && video.videoWidth === 720 && video.videoHeight === 1280;
+			});
+			await noScript.goBack();
+		}
+	} finally {
+		await noScript.close();
+	}
+	await checkMarsFullscreen(origin, path);
+}
+
+async function player() {
+	await withBuiltSite((origin) => checkMarsPage(origin, "/"));
+}
+
+const groups = { policy, collection, assets, shell, legacy, work, sessions, player };
 const names = process.argv.slice(2);
 await withTestRoot(async (root) => {
 	if (names[0] === "--force-failure") {

@@ -1,0 +1,259 @@
+---
+const episodes = [
+	{ lang: "en", title: "Why are sunsets on Mars blue?", label: "EN", trackLabel: "English" },
+	{
+		lang: "vi",
+		title: "Vì sao hoàng hôn trên Sao Hỏa lại có màu xanh?",
+		label: "VI",
+		trackLabel: "Tiếng Việt",
+	},
+];
+const initial = episodes[0];
+const poster = "/portfolio/mars.webp";
+---
+
+<div class="film" data-mars>
+	<div class="film-copy">
+		<span class="film-label">piirax · short film</span>
+		<div class="film-title" data-mars-title lang={initial.lang}>{initial.title}</div>
+		<div class="language" data-mars-links>
+			{
+				episodes.map(({ lang, title, label, trackLabel }) => (
+					<a
+						href={`/portfolio/mars-${lang}.webm`}
+						hreflang={lang}
+						data-title={title}
+						data-track={`/portfolio/${lang}.vtt`}
+						data-track-label={trackLabel}
+					>
+						{label}
+					</a>
+				))
+			}
+		</div>
+		<div class="film-actions" data-mars-enhanced hidden>
+			<div class="language" role="group" aria-label="Episode language" data-mars-languages>
+				{
+					episodes.map(({ lang, label }) => (
+						<button
+							type="button"
+							data-mars-language={lang}
+							aria-pressed={lang === initial.lang}
+						>
+							{label}
+						</button>
+					))
+				}
+			</div>
+			<button type="button" class="watch" data-mars-open aria-haspopup="dialog">
+				<span aria-hidden="true">▶</span> Watch
+			</button>
+		</div>
+	</div>
+	<div class="cover">
+		<img src={poster} width="360" height="640" alt="A rover watching a blue sunset on Mars" />
+		<button
+			type="button"
+			data-mars-open
+			data-mars-enhanced
+			aria-label="Play the Mars episode"
+			aria-haspopup="dialog"
+			hidden></button>
+	</div>
+	<dialog aria-label={initial.title} lang={initial.lang}>
+		<div class="film-toolbar">
+			<div data-mars-title lang={initial.lang}>{initial.title}</div>
+			<div class="film-controls" lang="en" data-mars-controls>
+				<button type="button" class="close" data-mars-close>Close</button>
+			</div>
+		</div>
+		<video controls playsinline preload="none" poster={poster} aria-label={initial.title}
+		></video>
+	</dialog>
+</div>
+
+<style>
+	.film {
+		display: grid;
+		grid-template-columns: minmax(0, 49%) minmax(0, 1fr);
+		align-items: center;
+		gap: 5%;
+		min-height: 322px;
+		padding: 0 7%;
+		border: 1px solid #4a3633;
+		border-radius: 14px;
+		background: radial-gradient(ellipse at 85% 65%, #79422b, transparent 75%), #271d23;
+		color: #f7f6f6;
+		container-type: inline-size;
+	}
+
+	.film [hidden] {
+		display: none;
+	}
+
+	.film-label {
+		color: #f1c6b0;
+		font: 11px/1.5 var(--font-mono, monospace);
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+	}
+
+	.film-title {
+		margin: 15px 0 20px;
+		font-size: clamp(21px, 6.1cqw, 34px);
+		font-weight: 560;
+		line-height: 1.11;
+		letter-spacing: -0.04em;
+		text-wrap: balance;
+	}
+
+	button {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.language,
+	.film-controls {
+		display: flex;
+		gap: 6px;
+	}
+
+	.language a,
+	.language button,
+	.close {
+		display: inline-grid;
+		min-width: 44px;
+		min-height: 44px;
+		padding: 6px 9px;
+		place-items: center;
+		border: 1px solid #ffffff40;
+		border-radius: 7px;
+		color: #fff;
+		font-size: 13px;
+		text-decoration: none;
+	}
+
+	.language button[aria-pressed="true"] {
+		background: #f9e9d7;
+		color: #231817;
+	}
+
+	.watch {
+		display: flex;
+		min-width: 44px;
+		min-height: 44px;
+		align-items: center;
+		gap: 12px;
+		margin-top: 13px;
+		font-size: 15px;
+		font-weight: 600;
+	}
+
+	button:hover,
+	.language a:hover {
+		filter: brightness(1.14);
+	}
+
+	.cover {
+		position: relative;
+		justify-self: end;
+		width: min(100%, 36.8cqw);
+	}
+
+	.cover img {
+		display: block;
+		width: 100%;
+		height: auto;
+		border-radius: 8px;
+		box-shadow: 0 15px 36px #13070955;
+	}
+
+	.cover button {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		border-radius: 8px;
+	}
+
+	dialog {
+		box-sizing: border-box;
+		width: min(calc(100% - 20px), calc(78dvh * 9 / 16 + 22px));
+		max-height: calc(100% - 20px);
+		margin: auto;
+		padding: 10px;
+		border: 1px solid #454548;
+		border-radius: 14px;
+		background: #18181b;
+		color: #fff;
+	}
+
+	dialog::backdrop {
+		background: #000c;
+	}
+
+	.film-toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding-bottom: 10px;
+		font-size: 13px;
+		line-height: 1.3;
+	}
+
+	video {
+		display: block;
+		width: 100%;
+		max-height: 78dvh;
+		aspect-ratio: 9 / 16;
+		border-radius: 7px;
+		background: #000;
+	}
+
+	@container (max-width: 450px) {
+		.cover {
+			width: min(100%, 48cqw, 160px);
+		}
+	}
+
+	@container (max-width: 340px) {
+		.film-title {
+			margin: 11px 0 16px;
+			font-size: clamp(17px, 6cqw, 21px);
+		}
+
+		.film-label {
+			font-size: 9px;
+		}
+
+		.watch {
+			margin-top: 7px;
+			font-size: 13px;
+		}
+	}
+
+	@media (max-width: 720px) {
+		.film {
+			padding-inline: 5%;
+		}
+
+		.cover {
+			width: min(100%, 36.8cqw, 200px);
+		}
+
+		.film-title {
+			margin: 11px 0 16px;
+			font-size: clamp(19px, 5vw, 30px);
+		}
+	}
+
+	@media (max-width: 385px) {
+		.film-title {
+			font-size: 17px;
+		}
+	}
+</style>
