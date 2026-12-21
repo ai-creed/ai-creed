@@ -22,12 +22,12 @@
 		"og": "node scripts/generate-og.mjs"
 	},
 	"dependencies": {
-		"@astrojs/mdx": "^5.0.3",
+		"@astrojs/mdx": "^8.2.0",
 		"@astrojs/sitemap": "^3.7.2",
 		"@fontsource-variable/geist": "^5.3.1",
 		"@js-temporal/polyfill": "^0.5.1",
-		"astro": "^6.4.6",
-		"sharp": "^0.34.5",
+		"astro": "^7.5.2",
+		"sharp": "^0.35.6",
 		"yaml": "^2.9.0"
 	},
 	"devDependencies": {
@@ -46,7 +46,6 @@
 	},
 	"pnpm": {
 		"overrides": {
-			"vite": "^7.3.5",
 			"esbuild": "^0.28.1"
 		},
 		"onlyBuiltDependencies": [
